@@ -8,6 +8,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.112] – 2026-11-29
+
+### Behoben
+- evcc 0.320.0 hat den Batteriemodus `hold` in `holddischarge` umbenannt. EMS hat den neuen Namen als ungültig verworfen, der Batteriemodus stand deshalb auf „unknown“ und `evcc_battery_hold` blieb falsch. `holddischarge` wird jetzt gelesen und wie ein Halten behandelt. `hold` und `holdcharge` bleiben für ältere evcc-Versionen gültig.
+
+### Hinweis
+- Der Schreibweg zu evcc (`evcc_output`) ist unverändert. Er bleibt im Trockenlauf, bis die Batteriesteuerung über evcc gemeinsam im Live-Betrieb geprüft wird.
+
 ## [0.4.111] – 2026-11-17
 
 ### Geändert

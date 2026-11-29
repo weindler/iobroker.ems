@@ -64,7 +64,7 @@ function normalizeOptionalPhases(raw) {
         return { value: null, status: "invalid", raw };
     return n;
 }
-const EVCC_BATTERY_MODES = new Set(["normal", "hold", "charge", "holdcharge", "unknown"]);
+const EVCC_BATTERY_MODES = new Set(["normal", "hold", "holddischarge", "charge", "holdcharge", "unknown"]);
 function normalizeOptionalBatteryMode(raw) {
     if ((0, sentinel_1.isEmptySentinel)(raw))
         return missingField();

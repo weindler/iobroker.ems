@@ -104,6 +104,10 @@ describe("grid balance hold freshness", () => {
 		assert.equal(r.holdDetected, true);
 	});
 
+	it("EVCC battery_mode holddischarge (evcc 0.320) is a current hold", () => {
+		assert.equal(isEvccBatteryHoldMode("holddischarge"), true);
+	});
+
 	it("EVCC battery_mode holdcharge is a current hold", () => {
 		assert.equal(isEvccBatteryHoldMode("holdcharge"), true);
 		assert.equal(isEvccBatteryHoldMode("HOLDCHARGE"), true);

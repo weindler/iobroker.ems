@@ -22,10 +22,10 @@ export function isFreshTrue(
 	return nowMs - ts <= maxAgeMs;
 }
 
-/** EVCC battery_mode Hold — aktuell hold / holdcharge, nicht historische Constraint-States. */
+/** EVCC battery_mode Hold — aktuell hold / holddischarge (evcc ≥ 0.320) / holdcharge, nicht historische Constraint-States. */
 export function isEvccBatteryHoldMode(mode: string | null | undefined): boolean {
 	const m = String(mode ?? "").trim().toLowerCase();
-	return m === "hold" || m === "holdcharge";
+	return m === "hold" || m === "holddischarge" || m === "holdcharge";
 }
 
 export function resolveGridBalanceHoldSignals(input: {

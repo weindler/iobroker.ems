@@ -58,7 +58,7 @@ function parseBatteryMode(raw: unknown): string | null {
 	}
 	const s = String(raw).trim().toLowerCase();
 	if (!s) return null;
-	if (["normal", "hold", "charge", "holdcharge", "unknown"].includes(s)) return s;
+	if (["normal", "hold", "holddischarge", "charge", "holdcharge", "unknown"].includes(s)) return s;
 	return null;
 }
 
@@ -67,7 +67,7 @@ function constraintFieldsFromMode(
 	observedAt: string,
 	rawMode: unknown,
 ): Pick<EvccBatteryIntentSnapshot, "operating_request" | "ev_discharge_allowed" | "grid_charge_request"> {
-	if (mode === "hold" || mode === "holdcharge") {
+	if (mode === "hold" || mode === "holddischarge" || mode === "holdcharge") {
 		return {
 			operating_request: makeField<BatteryOperatingRequest>("hold", "valid", observedAt, rawMode),
 			ev_discharge_allowed: makeField(false, "valid", observedAt, rawMode),

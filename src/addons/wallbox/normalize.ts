@@ -55,7 +55,7 @@ export function normalizeOptionalPhases(raw: unknown): TelemetryField<number> {
 	return n;
 }
 
-const EVCC_BATTERY_MODES = new Set(["normal", "hold", "charge", "holdcharge", "unknown"]);
+const EVCC_BATTERY_MODES = new Set(["normal", "hold", "holddischarge", "charge", "holdcharge", "unknown"]);
 
 export function normalizeOptionalBatteryMode(raw: unknown): TelemetryField<string> {
 	if (isEmptySentinel(raw)) return missingField();

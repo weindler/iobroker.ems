@@ -18,10 +18,10 @@ function isFreshTrue(st, nowMs, maxAgeMs = exports.PLANNER_HOLD_CONSTRAINT_MAX_A
         return false;
     return nowMs - ts <= maxAgeMs;
 }
-/** EVCC battery_mode Hold — aktuell hold / holdcharge, nicht historische Constraint-States. */
+/** EVCC battery_mode Hold — aktuell hold / holddischarge (evcc ≥ 0.320) / holdcharge, nicht historische Constraint-States. */
 function isEvccBatteryHoldMode(mode) {
     const m = String(mode ?? "").trim().toLowerCase();
-    return m === "hold" || m === "holdcharge";
+    return m === "hold" || m === "holddischarge" || m === "holdcharge";
 }
 function resolveGridBalanceHoldSignals(input) {
     const constraintHoldFresh = isFreshTrue(input.constraintHoldState, input.nowMs);

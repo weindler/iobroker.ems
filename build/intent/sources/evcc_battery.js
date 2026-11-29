@@ -45,12 +45,12 @@ function parseBatteryMode(raw) {
     const s = String(raw).trim().toLowerCase();
     if (!s)
         return null;
-    if (["normal", "hold", "charge", "holdcharge", "unknown"].includes(s))
+    if (["normal", "hold", "holddischarge", "charge", "holdcharge", "unknown"].includes(s))
         return s;
     return null;
 }
 function constraintFieldsFromMode(mode, observedAt, rawMode) {
-    if (mode === "hold" || mode === "holdcharge") {
+    if (mode === "hold" || mode === "holddischarge" || mode === "holdcharge") {
         return {
             operating_request: makeField("hold", "valid", observedAt, rawMode),
             ev_discharge_allowed: makeField(false, "valid", observedAt, rawMode),

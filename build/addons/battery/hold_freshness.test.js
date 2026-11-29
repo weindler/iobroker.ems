@@ -81,6 +81,9 @@ function signals(overrides = {}) {
         strict_1.default.equal(r.evccBatteryModeHold, true);
         strict_1.default.equal(r.holdDetected, true);
     });
+    (0, node_test_1.it)("EVCC battery_mode holddischarge (evcc 0.320) is a current hold", () => {
+        strict_1.default.equal((0, hold_freshness_js_1.isEvccBatteryHoldMode)("holddischarge"), true);
+    });
     (0, node_test_1.it)("EVCC battery_mode holdcharge is a current hold", () => {
         strict_1.default.equal((0, hold_freshness_js_1.isEvccBatteryHoldMode)("holdcharge"), true);
         strict_1.default.equal((0, hold_freshness_js_1.isEvccBatteryHoldMode)("HOLDCHARGE"), true);

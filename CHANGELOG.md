@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.115] – 2026-12-05
+
+### Behoben
+- VIS/Admin-Diagramme: Eingabefelder (z. B. Grid-Rewards-Monatsabrechnung im Tab „Statistik“) ließen sich nur kurz bedienen und waren nach etwa zwei Sekunden gesperrt. Ursache: Die Seite wurde bei jeder Live-Aktualisierung neu gezeichnet und das Feld verlor dabei Fokus und Cursor. Fokus und Cursorposition bleiben jetzt beim Neuzeichnen erhalten.
+
 ## [0.4.114] – 2026-12-05
 
 ### Geändert

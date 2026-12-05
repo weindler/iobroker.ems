@@ -3047,11 +3047,24 @@ function paintEl(el,key,html){
 	var sc=el.querySelector("[data-scroll]");
 	var y=sc?sc.scrollTop:0;
 	var openDetails=el.querySelectorAll?Array.from(el.querySelectorAll("details[open]")).map(function(d){return d.querySelector("summary").textContent;}):[];
+	// Fokus und Cursor eines Eingabefelds merken: das Neuzeichnen würde es sonst nach jedem Poll verlieren.
+	var ae=document.activeElement,aeId=null,aeStart=null,aeEnd=null;
+	if(ae&&ae.id&&el.contains&&el.contains(ae)&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)){
+		aeId=ae.id;
+		try{aeStart=ae.selectionStart;aeEnd=ae.selectionEnd;}catch(e0){}
+	}
 	paintedHtml[key]=html;
 	el.innerHTML=html;
 	if(el.querySelectorAll)Array.from(el.querySelectorAll("details")).forEach(function(d){if(openDetails.indexOf(d.querySelector("summary").textContent)>=0)d.open=true;});
 	sc=el.querySelector("[data-scroll]");
 	if(sc)sc.scrollTop=y;
+	if(aeId){
+		var ne=document.getElementById(aeId);
+		if(ne){
+			ne.focus();
+			try{if(aeStart!==null&&ne.setSelectionRange)ne.setSelectionRange(aeStart,aeEnd);}catch(e1){}
+		}
+	}
 }
 function renderNext(){
 	var el=document.getElementById("ems-next");

@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.113] – 2026-12-05
+
+### Geändert
+- Schreibweg evcc: Die Freigabe der Batterie schreibt jetzt „unknown“ statt „normal“ in den evcc-Batteriemodus. Nur „unknown“ hebt die externe Vorgabe wieder auf; ein stehengebliebenes „normal“ kann dem evcc-Optimizer Netzladen sperren. Wirkt erst im Live-Betrieb, im Trockenlauf wird nichts geschrieben.
+
 ## [0.4.112] – 2026-11-29
 
 ### Behoben

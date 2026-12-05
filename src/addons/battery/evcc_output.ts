@@ -80,6 +80,15 @@ export interface EvccWriteParams {
 	reason: string;
 }
 
+/**
+ * Wert, der tatsächlich an den evcc-Select geschrieben wird. Die Freigabe („normal“) geht als „unknown“:
+ * nur das hebt die externe Vorgabe wieder auf. Ein stehengebliebenes „normal“ kann dem Optimizer
+ * Batteriesteuerung und Netzladen sperren.
+ */
+export function evccSelectValueForMode(mode: EvccBatteryMode): string {
+	return mode === "normal" ? "unknown" : mode;
+}
+
 export interface EvccWriteResult {
 	written: boolean;
 	simulated: boolean;
@@ -99,7 +108,7 @@ export async function writeEvccBatteryMode(
 		// force: der Modus ist kurzlebig; der gelesene Zustand kann nach dem Auto-Reset veraltet sein.
 		const r = await writeForeignIfChanged(host, {
 			stateId: params.stateId,
-			value: params.mode,
+			value: evccSelectValueForMode(params.mode),
 			reason: `battery evcc mode: ${params.reason}`,
 			force: true,
 		});

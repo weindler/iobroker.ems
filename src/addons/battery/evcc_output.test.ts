@@ -4,6 +4,7 @@ import {
 	decideEvccBatteryMode,
 	EVCC_MODE_KEEPALIVE_MS,
 	EVCC_OUTPUT_INITIAL,
+	evccSelectValueForMode,
 	planEvccOutputStep,
 } from "./evcc_output";
 
@@ -41,5 +42,11 @@ describe("evcc-Batteriemodus", () => {
 
 	it("nie geschrieben und nichts gewünscht → nichts", () => {
 		assert.equal(planEvccOutputStep(null, EVCC_OUTPUT_INITIAL, 5).write, null);
+	});
+
+	it("Freigabe wird als „unknown“ an den evcc-Select geschrieben, charge/hold unverändert", () => {
+		assert.equal(evccSelectValueForMode("normal"), "unknown");
+		assert.equal(evccSelectValueForMode("charge"), "charge");
+		assert.equal(evccSelectValueForMode("hold"), "hold");
 	});
 });

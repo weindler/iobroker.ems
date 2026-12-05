@@ -38,4 +38,9 @@ const evcc_output_1 = require("./evcc_output");
     (0, node_test_1.it)("nie geschrieben und nichts gewünscht → nichts", () => {
         strict_1.default.equal((0, evcc_output_1.planEvccOutputStep)(null, evcc_output_1.EVCC_OUTPUT_INITIAL, 5).write, null);
     });
+    (0, node_test_1.it)("Freigabe wird als „unknown“ an den evcc-Select geschrieben, charge/hold unverändert", () => {
+        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("normal"), "unknown");
+        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("charge"), "charge");
+        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("hold"), "hold");
+    });
 });

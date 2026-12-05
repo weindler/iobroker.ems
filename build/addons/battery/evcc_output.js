@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.EVCC_OUTPUT_INITIAL = exports.EVCC_MODE_KEEPALIVE_MS = void 0;
 exports.decideEvccBatteryMode = decideEvccBatteryMode;
 exports.planEvccOutputStep = planEvccOutputStep;
+exports.evccSelectValueForMode = evccSelectValueForMode;
 exports.writeEvccBatteryMode = writeEvccBatteryMode;
 const device_write_1 = require("../../device_write");
 /** Erneuerung deutlich unter dem 60-s-Auto-Reset von evcc. */
@@ -34,6 +35,14 @@ function planEvccOutputStep(desired, state, nowMs) {
     }
     return { write: null, next: state };
 }
+/**
+ * Wert, der tatsächlich an den evcc-Select geschrieben wird. Die Freigabe („normal“) geht als „unknown“:
+ * nur das hebt die externe Vorgabe wieder auf. Ein stehengebliebenes „normal“ kann dem Optimizer
+ * Batteriesteuerung und Netzladen sperren.
+ */
+function evccSelectValueForMode(mode) {
+    return mode === "normal" ? "unknown" : mode;
+}
 async function writeEvccBatteryMode(host, params) {
     if (!params.stateId.trim())
         return { written: false, simulated: false, rejectCode: "missing_mapping" };
@@ -45,7 +54,7 @@ async function writeEvccBatteryMode(host, params) {
         // force: der Modus ist kurzlebig; der gelesene Zustand kann nach dem Auto-Reset veraltet sein.
         const r = await (0, device_write_1.writeForeignIfChanged)(host, {
             stateId: params.stateId,
-            value: params.mode,
+            value: evccSelectValueForMode(params.mode),
             reason: `battery evcc mode: ${params.reason}`,
             force: true,
         });

@@ -59,7 +59,7 @@ const evcc_output_1 = require("./evcc_output");
             setForeignStateAsync: async (id, st) => {
                 sets.push([id, st]);
             },
-            log: { debug: () => undefined, warn: () => undefined },
+            log: { debug: () => undefined, warn: () => undefined, info: () => undefined, error: () => undefined },
         };
         // Nichts live geschrieben → keine Freigabe.
         strict_1.default.equal(await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, "hass.0.sel", "t"), false);

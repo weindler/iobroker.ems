@@ -68,12 +68,12 @@ describe("evcc-Batteriemodus", () => {
 		__resetEvccLiveOwnedForTest();
 		const sets: Array<[string, unknown]> = [];
 		const host = {
-			getForeignStateAsync: async () => ({ val: "charge", ack: true, ts: 0, lc: 0, from: "x" }) as never,
+			getForeignStateAsync: async () => ({ val: "charge", ack: true, ts: 0, lc: 0, from: "x" }),
 			setForeignStateAsync: async (id: string, st: unknown) => {
 				sets.push([id, st]);
 			},
-			log: { debug: () => undefined, warn: () => undefined },
-		};
+			log: { debug: () => undefined, warn: () => undefined, info: () => undefined, error: () => undefined },
+		} as unknown as Parameters<typeof writeEvccBatteryMode>[0];
 		// Nichts live geschrieben → keine Freigabe.
 		assert.equal(await releaseEvccBatteryModeIfOwned(host, "hass.0.sel", "t"), false);
 		assert.equal(sets.length, 0);

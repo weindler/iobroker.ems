@@ -5,6 +5,8 @@ import {
 	EVCC_MODE_KEEPALIVE_MS,
 	EVCC_OUTPUT_INITIAL,
 	evccSelectValueForMode,
+	resolveEvccSelectValue,
+	evccSelectOptionsFromObject,
 	writeEvccBatteryMode,
 	releaseEvccBatteryModeIfOwned,
 	isEvccLiveOwned,
@@ -48,10 +50,18 @@ describe("evcc-Batteriemodus", () => {
 		assert.equal(planEvccOutputStep(null, EVCC_OUTPUT_INITIAL, 5).write, null);
 	});
 
-	it("Freigabe wird als „unknown“ an den evcc-Select geschrieben, charge/hold unverändert", () => {
-		assert.equal(evccSelectValueForMode("normal"), "unknown");
+	it("Select-Namen: neu ohne Optionen, sonst passend zur ha-evcc-Version", () => {
+		assert.equal(evccSelectValueForMode("normal"), "evccunknown");
+		assert.equal(evccSelectValueForMode("hold"), "holddischarge");
 		assert.equal(evccSelectValueForMode("charge"), "charge");
-		assert.equal(evccSelectValueForMode("hold"), "hold");
+		const alt = ["null", "unknown", "normal", "hold", "charge", "holdcharge"];
+		assert.equal(resolveEvccSelectValue("normal", alt), "unknown");
+		assert.equal(resolveEvccSelectValue("hold", alt), "hold");
+		const neu = ["null", "evccunknown", "normal", "holddischarge", "charge", "holdcharge"];
+		assert.equal(resolveEvccSelectValue("normal", neu), "evccunknown");
+		assert.equal(resolveEvccSelectValue("hold", neu), "holddischarge");
+		assert.deepEqual(evccSelectOptionsFromObject({ common: { states: { evccunknown: "x", charge: "y" } } })?.includes("evccunknown"), true);
+		assert.equal(evccSelectOptionsFromObject({ common: {} }), null);
 	});
 
 	it("Freigabe nur nach echtem Live-Write und schreibt unknown", async () => {
@@ -76,6 +86,6 @@ describe("evcc-Batteriemodus", () => {
 		assert.equal(await releaseEvccBatteryModeIfOwned(host, "hass.0.sel", "t"), true);
 		assert.equal(isEvccLiveOwned(), false);
 		const last = sets[sets.length - 1]!;
-		assert.equal(JSON.stringify(last[1]).includes("unknown"), true);
+		assert.equal(JSON.stringify(last[1]).includes("evccunknown"), true);
 	});
 });

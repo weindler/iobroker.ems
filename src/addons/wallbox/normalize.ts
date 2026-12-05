@@ -66,6 +66,7 @@ export function normalizeOptionalBatteryMode(raw: unknown): TelemetryField<strin
 	}
 	const s = String(raw).trim().toLowerCase();
 	if (!s) return missingField();
+	if (s === "evccunknown") return { value: "unknown", status: "valid", raw };
 	if (EVCC_BATTERY_MODES.has(s)) return { value: s, status: "valid", raw };
 	return { value: null, status: "invalid", raw };
 }

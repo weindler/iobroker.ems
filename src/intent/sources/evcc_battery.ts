@@ -58,6 +58,7 @@ function parseBatteryMode(raw: unknown): string | null {
 	}
 	const s = String(raw).trim().toLowerCase();
 	if (!s) return null;
+	if (s === "evccunknown") return "unknown";
 	if (["normal", "hold", "holddischarge", "charge", "holdcharge", "unknown"].includes(s)) return s;
 	return null;
 }

@@ -3,7 +3,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.EVCC_OUTPUT_INITIAL = exports.EVCC_MODE_KEEPALIVE_MS = void 0;
 exports.decideEvccBatteryMode = decideEvccBatteryMode;
 exports.planEvccOutputStep = planEvccOutputStep;
+exports.resolveEvccSelectValue = resolveEvccSelectValue;
 exports.evccSelectValueForMode = evccSelectValueForMode;
+exports.evccSelectOptionsFromObject = evccSelectOptionsFromObject;
 exports.isEvccLiveOwned = isEvccLiveOwned;
 exports.__resetEvccLiveOwnedForTest = __resetEvccLiveOwnedForTest;
 exports.releaseEvccBatteryModeIfOwned = releaseEvccBatteryModeIfOwned;
@@ -39,12 +41,52 @@ function planEvccOutputStep(desired, state, nowMs) {
     return { write: null, next: state };
 }
 /**
- * Wert, der tatsächlich an den evcc-Select geschrieben wird. Die Freigabe („normal“) geht als „unknown“:
- * nur das hebt die externe Vorgabe wieder auf. Ein stehengebliebenes „normal“ kann dem Optimizer
- * Batteriesteuerung und Netzladen sperren.
+ * Wert, der tatsächlich an den evcc-Select geschrieben wird. Die Freigabe („normal“) hebt die externe
+ * Vorgabe auf; ein stehengebliebenes „normal“ kann dem Optimizer Batteriesteuerung und Netzladen sperren.
+ * Namen je nach ha-evcc-Version: neu `evccunknown` / `holddischarge` (evcc ≥ 0.320), alt `unknown` / `hold`.
+ * Sind die Optionen des Selects bekannt, gilt der erste passende Name; sonst der neue.
  */
+function resolveEvccSelectValue(mode, options) {
+    const candidates = {
+        normal: ["evccunknown", "unknown"],
+        hold: ["holddischarge", "hold"],
+        charge: ["charge"],
+    };
+    const list = candidates[mode];
+    if (options && options.length > 0) {
+        const lower = options.map((o) => o.toLowerCase());
+        const hit = list.find((c) => lower.includes(c));
+        if (hit)
+            return hit;
+    }
+    return list[0];
+}
+/** Rückwärtskompatibel (Tests/Altaufrufer): ohne bekannte Optionen gelten die neuen Namen. */
 function evccSelectValueForMode(mode) {
-    return mode === "normal" ? "unknown" : mode;
+    return resolveEvccSelectValue(mode, null);
+}
+/** Optionen eines Selects aus dem ioBroker-Objekt (common.states) lesen; null = unbekannt. */
+function evccSelectOptionsFromObject(obj) {
+    const states = obj?.common?.states;
+    if (!states)
+        return null;
+    const out = [];
+    if (Array.isArray(states)) {
+        for (const v of states)
+            if (typeof v === "string")
+                out.push(v);
+    }
+    else if (typeof states === "object") {
+        for (const [k, v] of Object.entries(states)) {
+            out.push(k);
+            if (typeof v === "string")
+                out.push(v);
+        }
+    }
+    else if (typeof states === "string") {
+        out.push(...states.split(/[;,]/).map((x) => x.split(":")[0].trim()));
+    }
+    return out.length > 0 ? out : null;
 }
 /**
  * Hat EMS gerade real (live) einen Nicht-Normal-Modus an evcc geschrieben? Nur dann ist eine
@@ -75,10 +117,22 @@ async function writeEvccBatteryMode(host, params) {
         return { written: false, simulated: true, rejectCode: null };
     }
     try {
+        let options = null;
+        try {
+            const getObj = host
+                .getForeignObjectAsync;
+            if (typeof getObj === "function") {
+                options = evccSelectOptionsFromObject(await getObj.call(host, params.stateId));
+            }
+        }
+        catch {
+            options = null;
+        }
+        const value = resolveEvccSelectValue(params.mode, options);
         // force: der Modus ist kurzlebig; der gelesene Zustand kann nach dem Auto-Reset veraltet sein.
         const r = await (0, device_write_1.writeForeignIfChanged)(host, {
             stateId: params.stateId,
-            value: evccSelectValueForMode(params.mode),
+            value,
             reason: `battery evcc mode: ${params.reason}`,
             force: true,
         });

@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.117] – 2026-12-05
+
+### Behoben
+- Schreibweg evcc an die neue ha-evcc-Version (ab 2026.11.5, evcc 0.320) angepasst: Der Select heißt jetzt `evccunknown` (statt `unknown`) und `holddischarge` (statt `hold`). EMS liest die Optionen des Selects aus dem Objekt und schreibt den passenden Namen; sind sie nicht lesbar, gelten die neuen Namen, ältere Namen bleiben für alte Versionen erhalten. Damit funktioniert die Freigabe aus 0.4.113/0.4.114 auch mit der neuen Integration. Der Lesepfad versteht `evccunknown` als „unknown“.
+
 ## [0.4.116] – 2026-12-05
 
 ### Hinzugefügt

@@ -38,10 +38,18 @@ const evcc_output_1 = require("./evcc_output");
     (0, node_test_1.it)("nie geschrieben und nichts gewünscht → nichts", () => {
         strict_1.default.equal((0, evcc_output_1.planEvccOutputStep)(null, evcc_output_1.EVCC_OUTPUT_INITIAL, 5).write, null);
     });
-    (0, node_test_1.it)("Freigabe wird als „unknown“ an den evcc-Select geschrieben, charge/hold unverändert", () => {
-        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("normal"), "unknown");
+    (0, node_test_1.it)("Select-Namen: neu ohne Optionen, sonst passend zur ha-evcc-Version", () => {
+        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("normal"), "evccunknown");
+        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("hold"), "holddischarge");
         strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("charge"), "charge");
-        strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("hold"), "hold");
+        const alt = ["null", "unknown", "normal", "hold", "charge", "holdcharge"];
+        strict_1.default.equal((0, evcc_output_1.resolveEvccSelectValue)("normal", alt), "unknown");
+        strict_1.default.equal((0, evcc_output_1.resolveEvccSelectValue)("hold", alt), "hold");
+        const neu = ["null", "evccunknown", "normal", "holddischarge", "charge", "holdcharge"];
+        strict_1.default.equal((0, evcc_output_1.resolveEvccSelectValue)("normal", neu), "evccunknown");
+        strict_1.default.equal((0, evcc_output_1.resolveEvccSelectValue)("hold", neu), "holddischarge");
+        strict_1.default.deepEqual((0, evcc_output_1.evccSelectOptionsFromObject)({ common: { states: { evccunknown: "x", charge: "y" } } })?.includes("evccunknown"), true);
+        strict_1.default.equal((0, evcc_output_1.evccSelectOptionsFromObject)({ common: {} }), null);
     });
     (0, node_test_1.it)("Freigabe nur nach echtem Live-Write und schreibt unknown", async () => {
         (0, evcc_output_1.__resetEvccLiveOwnedForTest)();
@@ -65,6 +73,6 @@ const evcc_output_1 = require("./evcc_output");
         strict_1.default.equal(await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, "hass.0.sel", "t"), true);
         strict_1.default.equal((0, evcc_output_1.isEvccLiveOwned)(), false);
         const last = sets[sets.length - 1];
-        strict_1.default.equal(JSON.stringify(last[1]).includes("unknown"), true);
+        strict_1.default.equal(JSON.stringify(last[1]).includes("evccunknown"), true);
     });
 });

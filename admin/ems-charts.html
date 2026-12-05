@@ -4115,7 +4115,7 @@ function homeStatsRows(home){
 		["Eingestellter Festtarif",fmtDec(cfg.compareTariffCtPerKwh,2,"ct/kWh")],
 		["Festtarif-Grundpreis pro Monat",fmtEur(cfg.compareTariffMonthlyBaseEur)],
 		["Tibber-Grundpreis pro Monat",fmtEur(cfg.tibberMonthlyBaseEur)],
-		["Tibber-Netzgebühr pro Monat",fmtEur(cfg.tibberMonthlyGridFeeEur)]
+		(num(cfg.tibberDailyGridFeeEur)!==null&&num(cfg.tibberDailyGridFeeEur)>0?["Tibber-Netzgebühr pro Tag",fmtDec(cfg.tibberDailyGridFeeEur,4,"€")]:["Tibber-Netzgebühr pro Monat",fmtEur(cfg.tibberMonthlyGridFeeEur)])
 	];
 	if(gridRewardsShowEuro(home.gridRewardsSource,home.gridRewardsCreditEur)){
 		rows.push([fmtRewardsLabel(home.gridRewardsSource),fmtEur(home.gridRewardsCreditEur)]);

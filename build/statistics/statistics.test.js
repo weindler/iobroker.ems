@@ -897,3 +897,18 @@ const public_charge_js_1 = require("./public_charge.js");
         strict_1.default.equal(out.persist.days["2026-08-31"]?.home.gridRewardsSource, "billing");
     });
 });
+(0, node_test_1.describe)("Tibber-Netzentgelt pro Tag", () => {
+    (0, node_test_1.it)("Tagesbetrag hat Vorrang und folgt der Monatslänge", () => {
+        const cfg = { tibberDailyGridFeeEur: 0.3213, tibberMonthlyGridFeeEur: 9.96 };
+        strict_1.default.equal(Math.round((0, compute_js_1.gridFeeMonthlyForDate)(cfg, "2026-11-15") * 100) / 100, 9.64);
+        strict_1.default.equal(Math.round((0, compute_js_1.gridFeeMonthlyForDate)(cfg, "2026-12-15") * 100) / 100, 9.96);
+        strict_1.default.equal(Math.round((0, compute_js_1.gridFeeMonthlyForDate)(cfg, "2026-02-10") * 100) / 100, 9.0);
+        // Tagesanteil = Tagesbetrag (gerundet), Monatsende-Summe = Tagesbetrag × Tage.
+        strict_1.default.equal((0, compute_js_1.dailyBaseShareEur)((0, compute_js_1.gridFeeMonthlyForDate)(cfg, "2026-11-15"), 30 / 30), 9.64);
+        strict_1.default.equal((0, compute_js_1.tibberDayCostEur)({ accumulatedCostEur: 1, monthlyBaseEur: null, monthlyGridFeeEur: (0, compute_js_1.gridFeeMonthlyForDate)(cfg, "2026-11-15"), monthFraction: 1 / 30 }), 1.32);
+    });
+    (0, node_test_1.it)("ohne Tagesbetrag gilt der alte Monatswert", () => {
+        strict_1.default.equal((0, compute_js_1.gridFeeMonthlyForDate)({ tibberDailyGridFeeEur: null, tibberMonthlyGridFeeEur: 9.96 }, "2026-11-15"), 9.96);
+        strict_1.default.equal((0, compute_js_1.gridFeeMonthlyForDate)({ tibberDailyGridFeeEur: null, tibberMonthlyGridFeeEur: null }, "2026-11-15"), null);
+    });
+});

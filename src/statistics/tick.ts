@@ -17,6 +17,7 @@ import { observeDay, meterComparison } from "./observations";
 import { STATISTICS_ENERGY_FIELDS, statisticsEnergyState } from "./ensure_states";
 import {
 	daysInMonth,
+	gridFeeMonthlyForDate,
 	energyCounterDeltaKwh,
 	isCounterGap,
 	estimateKwhFromSocRise,
@@ -634,13 +635,13 @@ async function tickStatisticsSerialized(host: StatisticsHost, now: Date): Promis
 	const monthFrac = 1 / daysInMonth(dateKey);
 	const tibberMonthlyFees =
 		dailyBaseShareEur(cfg.tibberMonthlyBaseEur, monthFrac) +
-		dailyBaseShareEur(cfg.tibberMonthlyGridFeeEur, monthFrac);
+		dailyBaseShareEur(gridFeeMonthlyForDate(cfg, dateKey), monthFrac);
 	let dynamicFromTibber = false;
 	if (dynamicCostMapped !== null) {
 		day.home.dynamicCostEur = tibberDayCostEur({
 			accumulatedCostEur: dynamicCostMapped,
 			monthlyBaseEur: cfg.tibberMonthlyBaseEur,
-			monthlyGridFeeEur: cfg.tibberMonthlyGridFeeEur,
+			monthlyGridFeeEur: gridFeeMonthlyForDate(cfg, dateKey),
 			monthFraction: monthFrac,
 		});
 		dynamicFromTibber = true;
@@ -904,7 +905,7 @@ async function tickStatisticsSerialized(host: StatisticsHost, now: Date): Promis
 			compareTariffCtPerKwh: tariffFor(`${dateKey.slice(0, 7)}-01`, dateKey).ctPerKwh,
 			compareTariffMonthlyBaseEur: tariffFor(`${dateKey.slice(0, 7)}-01`, dateKey).monthlyBaseEur,
 			tibberMonthlyBaseEur: cfg.tibberMonthlyBaseEur,
-			tibberMonthlyGridFeeEur: cfg.tibberMonthlyGridFeeEur,
+			tibberMonthlyGridFeeEur: gridFeeMonthlyForDate(cfg, dateKey),
 			addTibberFeesToDynamic: tibberMonth.addTibberFeesToDynamic,
 		});
 	} else {
@@ -1240,6 +1241,7 @@ async function tickStatisticsSerialized(host: StatisticsHost, now: Date): Promis
 		compareTariffMonthlyBaseEur: cfg.compareTariffMonthlyBaseEur,
 		tibberMonthlyBaseEur: cfg.tibberMonthlyBaseEur,
 		tibberMonthlyGridFeeEur: cfg.tibberMonthlyGridFeeEur,
+		tibberDailyGridFeeEur: cfg.tibberDailyGridFeeEur,
 		iceFuelType: cfg.iceFuelType,
 		iceLPer100Km: cfg.iceLPer100Km,
 		gridRewardsEnabled: cfg.gridRewardsEnabled,

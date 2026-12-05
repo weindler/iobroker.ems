@@ -38,6 +38,22 @@ export function dailyBaseShareEur(monthlyEur: number | null, monthFraction: numb
 	return round2(monthlyEur * monthFraction);
 }
 
+/**
+ * Netzentgelt als Monatsbetrag für den Monat von `dateKey`. Ist ein Tagesbetrag gesetzt, gilt er
+ * (Tagesbetrag × Tage im Monat); sonst der alte Monatswert. So bleiben alle Tagesanteile
+ * (`dailyBaseShareEur`) unverändert und die Gebühr stimmt in Monaten mit 28–31 Tagen.
+ */
+export function gridFeeMonthlyForDate(
+	cfg: { tibberDailyGridFeeEur: number | null; tibberMonthlyGridFeeEur: number | null },
+	dateKey: string,
+): number | null {
+	const daily = cfg.tibberDailyGridFeeEur;
+	if (daily !== null && Number.isFinite(daily) && daily > 0) {
+		return daily * daysInMonth(dateKey);
+	}
+	return cfg.tibberMonthlyGridFeeEur;
+}
+
 /** Tibber-Tageskosten: Live-Wert + anteilige Monatsgebühren (Grundpreis + Netzentgelt). */
 export function tibberDayCostEur(input: {
 	accumulatedCostEur: number | null;

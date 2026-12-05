@@ -37,6 +37,7 @@ function statisticsConfigFromAdapter(config) {
         compareTariffMonthlyBaseEur: numField(c, "statistics_compare_tariff_monthly_base_eur", 0),
         tibberMonthlyBaseEur: numField(c, "tariff_monthly_base_eur", null),
         tibberMonthlyGridFeeEur: numField(c, "tariff_grid_fee_monthly_eur", null),
+        tibberDailyGridFeeEur: numField(c, "tariff_grid_fee_daily_eur", null),
         feedInCtPerKwh: numField(c, "statistics_feed_in_ct_per_kwh", feedIn),
         batteryWearCostCtPerKwh: numField(c, "battery_wear_cost_ct_per_kwh", null),
         gridImportEnergyKwhStateId: strField(c, "statistics_grid_import_energy_kwh_state"),

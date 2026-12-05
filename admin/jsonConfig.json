@@ -10473,9 +10473,22 @@
 					"lg": 4,
 					"xl": 4
 				},
+				"tariff_grid_fee_daily_eur": {
+					"type": "number",
+					"label": "Tibber Netzentgelt / Tag",
+					"help": "€/Tag brutto (z. B. 0,27 € netto × 1,19 = 0,3213). Hat Vorrang vor dem Monatswert und stimmt in jedem Monat (28–31 Tage). Nicht ct/kWh.",
+					"min": 0,
+					"max": 10,
+					"step": 0.0001,
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
 				"tariff_grid_fee_monthly_eur": {
 					"type": "number",
-					"label": "Tibber Netzentgelt / Monat",
+					"label": "Tibber Netzentgelt / Monat (alt, nur wenn „/ Tag“ leer)",
 					"help": "€/Monat brutto. Tagesanteil wie beim Grundpreis. Nicht ct/kWh.",
 					"min": 0,
 					"max": 100,

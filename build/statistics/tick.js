@@ -506,13 +506,13 @@ async function tickStatisticsSerialized(host, now) {
     // (Grundpreis + Netzentgelt). Verivox-Festtarif unverändert (alles im Statistik-Tab).
     const monthFrac = 1 / (0, compute_1.daysInMonth)(dateKey);
     const tibberMonthlyFees = (0, compute_1.dailyBaseShareEur)(cfg.tibberMonthlyBaseEur, monthFrac) +
-        (0, compute_1.dailyBaseShareEur)(cfg.tibberMonthlyGridFeeEur, monthFrac);
+        (0, compute_1.dailyBaseShareEur)((0, compute_1.gridFeeMonthlyForDate)(cfg, dateKey), monthFrac);
     let dynamicFromTibber = false;
     if (dynamicCostMapped !== null) {
         day.home.dynamicCostEur = (0, compute_1.tibberDayCostEur)({
             accumulatedCostEur: dynamicCostMapped,
             monthlyBaseEur: cfg.tibberMonthlyBaseEur,
-            monthlyGridFeeEur: cfg.tibberMonthlyGridFeeEur,
+            monthlyGridFeeEur: (0, compute_1.gridFeeMonthlyForDate)(cfg, dateKey),
             monthFraction: monthFrac,
         });
         dynamicFromTibber = true;
@@ -744,7 +744,7 @@ async function tickStatisticsSerialized(host, now) {
             compareTariffCtPerKwh: tariffFor(`${dateKey.slice(0, 7)}-01`, dateKey).ctPerKwh,
             compareTariffMonthlyBaseEur: tariffFor(`${dateKey.slice(0, 7)}-01`, dateKey).monthlyBaseEur,
             tibberMonthlyBaseEur: cfg.tibberMonthlyBaseEur,
-            tibberMonthlyGridFeeEur: cfg.tibberMonthlyGridFeeEur,
+            tibberMonthlyGridFeeEur: (0, compute_1.gridFeeMonthlyForDate)(cfg, dateKey),
             addTibberFeesToDynamic: tibberMonth.addTibberFeesToDynamic,
         });
     }
@@ -1025,6 +1025,7 @@ async function tickStatisticsSerialized(host, now) {
         compareTariffMonthlyBaseEur: cfg.compareTariffMonthlyBaseEur,
         tibberMonthlyBaseEur: cfg.tibberMonthlyBaseEur,
         tibberMonthlyGridFeeEur: cfg.tibberMonthlyGridFeeEur,
+        tibberDailyGridFeeEur: cfg.tibberDailyGridFeeEur,
         iceFuelType: cfg.iceFuelType,
         iceLPer100Km: cfg.iceLPer100Km,
         gridRewardsEnabled: cfg.gridRewardsEnabled,

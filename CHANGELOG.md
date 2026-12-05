@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.116] – 2026-12-05
+
+### Hinzugefügt
+- Tarif-Tab: neues Feld **„Tibber Netzentgelt / Tag“** (€/Tag brutto, z. B. 0,3213). Das Netzentgelt ist tagesabhängig; der bisherige Monatswert war nur für Monate mit gleicher Länge richtig (Beispiel: 9,96 € aus einem 31-Tage-Monat statt 9,64 € im November). Ist der Tagesbetrag gesetzt, hat er Vorrang und die Monatsgebühr ergibt sich aus Tagesbetrag × Tage im Monat. Ohne Tagesbetrag gilt unverändert der alte Monatswert. Die Statistik zeigt „Tibber-Netzgebühr pro Tag“, sobald der Tagesbetrag gesetzt ist.
+
 ## [0.4.115] – 2026-12-05
 
 ### Behoben

@@ -10,6 +10,7 @@ import {
 	resolveSeedFuelPriceEurPerL,
 	savingsVsFixedEur,
 	tibberDayCostEur,
+	dailyBaseShareEur,
 	normalizeWallboxSessionEnergyKwh,
 	sumMobilityDays,
 	sumTibberJsonDailyForMonth,
@@ -22,6 +23,7 @@ import {
 	sumHomeDays,
 	emptyHomeDay,
 	applyHomeGridRewards,
+	gridFeeMonthlyForDate,
 } from "./compute.js";
 import {
 	resolveMonthGridRewards,
@@ -1025,5 +1027,21 @@ describe("statistics adjust", () => {
 		const out = applyStatisticsAdjust(persist, submit!, now);
 		assert.equal(out.persist.monthRewardsBilling["2026-08"]?.creditEur, 2.47);
 		assert.equal(out.persist.days["2026-08-31"]?.home.gridRewardsSource, "billing");
+	});
+});
+
+describe("Tibber-Netzentgelt pro Tag", () => {
+	it("Tagesbetrag hat Vorrang und folgt der Monatslänge", () => {
+				const cfg = { tibberDailyGridFeeEur: 0.3213, tibberMonthlyGridFeeEur: 9.96 };
+		assert.equal(Math.round(gridFeeMonthlyForDate(cfg, "2026-11-15")! * 100) / 100, 9.64);
+		assert.equal(Math.round(gridFeeMonthlyForDate(cfg, "2026-12-15")! * 100) / 100, 9.96);
+		assert.equal(Math.round(gridFeeMonthlyForDate(cfg, "2026-02-10")! * 100) / 100, 9.0);
+		// Tagesanteil = Tagesbetrag (gerundet), Monatsende-Summe = Tagesbetrag × Tage.
+		assert.equal(dailyBaseShareEur(gridFeeMonthlyForDate(cfg, "2026-11-15"), 30 / 30), 9.64);
+		assert.equal(tibberDayCostEur({ accumulatedCostEur: 1, monthlyBaseEur: null, monthlyGridFeeEur: gridFeeMonthlyForDate(cfg, "2026-11-15"), monthFraction: 1 / 30 }), 1.32);
+	});
+	it("ohne Tagesbetrag gilt der alte Monatswert", () => {
+				assert.equal(gridFeeMonthlyForDate({ tibberDailyGridFeeEur: null, tibberMonthlyGridFeeEur: 9.96 }, "2026-11-15"), 9.96);
+		assert.equal(gridFeeMonthlyForDate({ tibberDailyGridFeeEur: null, tibberMonthlyGridFeeEur: null }, "2026-11-15"), null);
 	});
 });

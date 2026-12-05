@@ -831,7 +831,11 @@ class Ems extends utils.Adapter {
 	private async onUnload(callback: () => void): Promise<void> {
 		stopDiagnosticMode();
 		await stopEmsLightPhase1();
-		void batteryUnloadRestore(this as ioBroker.Adapter & { config: unknown }).catch(() => undefined);
+		// Begrenzt abwarten, damit die evcc-Freigabe vor dem Prozessende noch rausgeht.
+		await Promise.race([
+			batteryUnloadRestore(this as ioBroker.Adapter & { config: unknown }).catch(() => undefined),
+			new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+		]);
 		stopBatteryModule(null);
 		stopImmersionHeaterModule();
 		stopAirConditioningModule();

@@ -5,6 +5,7 @@ import { isLiveWriteAllowed } from "../../execution_mode";
 import { writeForeignIfChanged } from "../../device_write";
 import { isEmsUnreachable, setEdgeBool } from "../../failsafe_common";
 import { BAT } from "./ensure_states";
+import { releaseEvccBatteryModeIfOwned } from "./evcc_output";
 import { markFailsafeSetpointTakeover } from "./runtime/setpoint_session";
 
 const ADDON_ID = "battery";
@@ -105,7 +106,19 @@ export async function runBatteryFailsafeCheck(adapter: ioBroker.Adapter): Promis
 		return;
 	}
 
-	const wrote = await forceBatterySafeState(adapter, "ems_unreachable");
+	let evccReleased = false;
+	if (config.controlPath === "evcc") {
+		try {
+			evccReleased = await releaseEvccBatteryModeIfOwned(
+				adapter as never,
+				config.evccModeSetStateId,
+				"failsafe_ems_unreachable",
+			);
+		} catch (e) {
+			adapter.log.error(`battery failsafe evcc release failed: ${String(e)}`);
+		}
+	}
+	const wrote = (await forceBatterySafeState(adapter, "ems_unreachable")) || evccReleased;
 	if (wrote) {
 		await adapter.setStateAsync(BAT.failsafe.active, { val: true, ack: true });
 		await adapter.setStateAsync(BAT.failsafe.lastFailsafeAt, { val: ts, ack: true });

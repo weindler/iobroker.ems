@@ -4,6 +4,9 @@ exports.EVCC_OUTPUT_INITIAL = exports.EVCC_MODE_KEEPALIVE_MS = void 0;
 exports.decideEvccBatteryMode = decideEvccBatteryMode;
 exports.planEvccOutputStep = planEvccOutputStep;
 exports.evccSelectValueForMode = evccSelectValueForMode;
+exports.isEvccLiveOwned = isEvccLiveOwned;
+exports.__resetEvccLiveOwnedForTest = __resetEvccLiveOwnedForTest;
+exports.releaseEvccBatteryModeIfOwned = releaseEvccBatteryModeIfOwned;
 exports.writeEvccBatteryMode = writeEvccBatteryMode;
 const device_write_1 = require("../../device_write");
 /** Erneuerung deutlich unter dem 60-s-Auto-Reset von evcc. */
@@ -43,6 +46,27 @@ function planEvccOutputStep(desired, state, nowMs) {
 function evccSelectValueForMode(mode) {
     return mode === "normal" ? "unknown" : mode;
 }
+/**
+ * Hat EMS gerade real (live) einen Nicht-Normal-Modus an evcc geschrieben? Nur dann ist eine
+ * Freigabe nötig — in Trockenlauf-Zeiten wurde nie etwas geschrieben.
+ */
+let evccLiveOwned = false;
+function isEvccLiveOwned() {
+    return evccLiveOwned;
+}
+function __resetEvccLiveOwnedForTest() {
+    evccLiveOwned = false;
+}
+/**
+ * Erzwungene Freigabe („unknown“) außerhalb des regulären Ablaufs: Adapter-Stopp, Live → Dryrun/Aus,
+ * Failsafe. Schreibt nur, wenn EMS zuvor real einen Modus gesetzt hat.
+ */
+async function releaseEvccBatteryModeIfOwned(host, stateId, reason) {
+    if (!evccLiveOwned || !stateId.trim())
+        return false;
+    const r = await writeEvccBatteryMode(host, { stateId, mode: "normal", live: true, reason });
+    return r.written;
+}
 async function writeEvccBatteryMode(host, params) {
     if (!params.stateId.trim())
         return { written: false, simulated: false, rejectCode: "missing_mapping" };
@@ -60,6 +84,8 @@ async function writeEvccBatteryMode(host, params) {
         });
         if (r.blocked)
             return { written: false, simulated: false, rejectCode: r.blockReason ?? "blocked" };
+        if (r.written)
+            evccLiveOwned = params.mode !== "normal";
         return { written: r.written, simulated: false, rejectCode: null };
     }
     catch (e) {

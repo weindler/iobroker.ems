@@ -60,6 +60,8 @@ import {
 	EVCC_OUTPUT_INITIAL,
 	planEvccOutputStep,
 	writeEvccBatteryMode,
+	isEvccLiveOwned,
+	releaseEvccBatteryModeIfOwned,
 	type EvccOutputState,
 } from "./evcc_output";
 import { executeBatteryWrite, type BatteryWriteHost, type FinalWriteGate } from "./runtime/execute";
@@ -943,8 +945,20 @@ async function controlTickInner(host: Host): Promise<void> {
 			runtime.faultCode !== null || runtime.lockout
 				? { mode: null, reasonDe: "Störung/Sperre — EMS schreibt nichts an das evcc-System" }
 				: decideEvccBatteryMode({ intent: deviceIntent, externalAuthority });
-		const evccStep = planEvccOutputStep(decision.mode, evccOutState, nowMs);
 		const evccLive = liveWriteAllowed && !executionOff && governanceEnabled;
+		// Live verlassen (Dryrun/Aus/Governance) mit aktivem evcc-Modus: real freigeben, nicht nur simulieren.
+		if (!evccLive && isEvccLiveOwned()) {
+			const released = await releaseEvccBatteryModeIfOwned(
+				host as unknown as BatteryWriteHost,
+				config.evccModeSetStateId,
+				"live_left",
+			);
+			if (released) {
+				host.log.info("battery: evcc-Batteriemodus bei Live-Ende freigegeben (unknown)");
+				evccOutState = EVCC_OUTPUT_INITIAL;
+			}
+		}
+		const evccStep = planEvccOutputStep(decision.mode, evccOutState, nowMs);
 		let evccReason = decision.reasonDe;
 		if (evccStep.write !== null) {
 			const wr = await writeEvccBatteryMode(host as unknown as BatteryWriteHost, {
@@ -1398,6 +1412,18 @@ async function persist(host: Host, s: BatterySnapshot, x: PersistExtra): Promise
 
 /** Adapter-Unload: best-effort Safe Restore nur bei aktiver Live-Ownership. */
 export async function batteryUnloadRestore(host: Host): Promise<void> {
+	try {
+		const cfg = batteryConfigFromAdapter(host.config);
+		if (cfg.controlPath === "evcc") {
+			await releaseEvccBatteryModeIfOwned(
+				host as unknown as BatteryWriteHost,
+				cfg.evccModeSetStateId,
+				"unload",
+			);
+		}
+	} catch (e) {
+		host.log.warn(`battery evcc release on unload failed: ${String(e)}`);
+	}
 	const session = getBatterySetpointSession();
 	const fsmLive = runtime.ownership.active && ownershipLive;
 	const setpointLive = session.wroteLive && session.owner !== "none";

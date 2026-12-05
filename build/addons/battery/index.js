@@ -770,8 +770,16 @@ async function controlTickInner(host) {
         const decision = runtime.faultCode !== null || runtime.lockout
             ? { mode: null, reasonDe: "Störung/Sperre — EMS schreibt nichts an das evcc-System" }
             : (0, evcc_output_1.decideEvccBatteryMode)({ intent: deviceIntent, externalAuthority });
-        const evccStep = (0, evcc_output_1.planEvccOutputStep)(decision.mode, evccOutState, nowMs);
         const evccLive = liveWriteAllowed && !executionOff && governanceEnabled;
+        // Live verlassen (Dryrun/Aus/Governance) mit aktivem evcc-Modus: real freigeben, nicht nur simulieren.
+        if (!evccLive && (0, evcc_output_1.isEvccLiveOwned)()) {
+            const released = await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, config.evccModeSetStateId, "live_left");
+            if (released) {
+                host.log.info("battery: evcc-Batteriemodus bei Live-Ende freigegeben (unknown)");
+                evccOutState = evcc_output_1.EVCC_OUTPUT_INITIAL;
+            }
+        }
+        const evccStep = (0, evcc_output_1.planEvccOutputStep)(decision.mode, evccOutState, nowMs);
         let evccReason = decision.reasonDe;
         if (evccStep.write !== null) {
             const wr = await (0, evcc_output_1.writeEvccBatteryMode)(host, {
@@ -1153,6 +1161,15 @@ async function persist(host, s, x) {
 }
 /** Adapter-Unload: best-effort Safe Restore nur bei aktiver Live-Ownership. */
 async function batteryUnloadRestore(host) {
+    try {
+        const cfg = (0, config_1.batteryConfigFromAdapter)(host.config);
+        if (cfg.controlPath === "evcc") {
+            await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, cfg.evccModeSetStateId, "unload");
+        }
+    }
+    catch (e) {
+        host.log.warn(`battery evcc release on unload failed: ${String(e)}`);
+    }
     const session = (0, setpoint_session_1.getBatterySetpointSession)();
     const fsmLive = runtime.ownership.active && ownershipLive;
     const setpointLive = session.wroteLive && session.owner !== "none";

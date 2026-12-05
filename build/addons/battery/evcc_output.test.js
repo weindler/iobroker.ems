@@ -43,4 +43,28 @@ const evcc_output_1 = require("./evcc_output");
         strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("charge"), "charge");
         strict_1.default.equal((0, evcc_output_1.evccSelectValueForMode)("hold"), "hold");
     });
+    (0, node_test_1.it)("Freigabe nur nach echtem Live-Write und schreibt unknown", async () => {
+        (0, evcc_output_1.__resetEvccLiveOwnedForTest)();
+        const sets = [];
+        const host = {
+            getForeignStateAsync: async () => ({ val: "charge", ack: true, ts: 0, lc: 0, from: "x" }),
+            setForeignStateAsync: async (id, st) => {
+                sets.push([id, st]);
+            },
+            log: { debug: () => undefined, warn: () => undefined },
+        };
+        // Nichts live geschrieben → keine Freigabe.
+        strict_1.default.equal(await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, "hass.0.sel", "t"), false);
+        strict_1.default.equal(sets.length, 0);
+        // Dryrun-Write setzt keine Hoheit.
+        await (0, evcc_output_1.writeEvccBatteryMode)(host, { stateId: "hass.0.sel", mode: "charge", live: false, reason: "t" });
+        strict_1.default.equal((0, evcc_output_1.isEvccLiveOwned)(), false);
+        // Live-Write charge → Hoheit, Freigabe schreibt unknown und löst sie wieder.
+        await (0, evcc_output_1.writeEvccBatteryMode)(host, { stateId: "hass.0.sel", mode: "charge", live: true, reason: "t" });
+        strict_1.default.equal((0, evcc_output_1.isEvccLiveOwned)(), true);
+        strict_1.default.equal(await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, "hass.0.sel", "t"), true);
+        strict_1.default.equal((0, evcc_output_1.isEvccLiveOwned)(), false);
+        const last = sets[sets.length - 1];
+        strict_1.default.equal(JSON.stringify(last[1]).includes("unknown"), true);
+    });
 });

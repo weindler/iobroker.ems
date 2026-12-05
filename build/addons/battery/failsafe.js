@@ -9,6 +9,7 @@ const execution_mode_1 = require("../../execution_mode");
 const device_write_1 = require("../../device_write");
 const failsafe_common_1 = require("../../failsafe_common");
 const ensure_states_1 = require("./ensure_states");
+const evcc_output_1 = require("./evcc_output");
 const setpoint_session_1 = require("./runtime/setpoint_session");
 const ADDON_ID = "battery";
 /** Config-Präfix für `failsafeTimeoutsFromConfig` — analog "wb"/"ih". */
@@ -99,7 +100,16 @@ async function runBatteryFailsafeCheck(adapter) {
     if (!liveAllowed) {
         return;
     }
-    const wrote = await forceBatterySafeState(adapter, "ems_unreachable");
+    let evccReleased = false;
+    if (config.controlPath === "evcc") {
+        try {
+            evccReleased = await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(adapter, config.evccModeSetStateId, "failsafe_ems_unreachable");
+        }
+        catch (e) {
+            adapter.log.error(`battery failsafe evcc release failed: ${String(e)}`);
+        }
+    }
+    const wrote = (await forceBatterySafeState(adapter, "ems_unreachable")) || evccReleased;
     if (wrote) {
         await adapter.setStateAsync(ensure_states_1.BAT.failsafe.active, { val: true, ack: true });
         await adapter.setStateAsync(ensure_states_1.BAT.failsafe.lastFailsafeAt, { val: ts, ack: true });

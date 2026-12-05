@@ -5,6 +5,10 @@ import {
 	EVCC_MODE_KEEPALIVE_MS,
 	EVCC_OUTPUT_INITIAL,
 	evccSelectValueForMode,
+	writeEvccBatteryMode,
+	releaseEvccBatteryModeIfOwned,
+	isEvccLiveOwned,
+	__resetEvccLiveOwnedForTest,
 	planEvccOutputStep,
 } from "./evcc_output";
 
@@ -48,5 +52,30 @@ describe("evcc-Batteriemodus", () => {
 		assert.equal(evccSelectValueForMode("normal"), "unknown");
 		assert.equal(evccSelectValueForMode("charge"), "charge");
 		assert.equal(evccSelectValueForMode("hold"), "hold");
+	});
+
+	it("Freigabe nur nach echtem Live-Write und schreibt unknown", async () => {
+		__resetEvccLiveOwnedForTest();
+		const sets: Array<[string, unknown]> = [];
+		const host = {
+			getForeignStateAsync: async () => ({ val: "charge", ack: true, ts: 0, lc: 0, from: "x" }) as never,
+			setForeignStateAsync: async (id: string, st: unknown) => {
+				sets.push([id, st]);
+			},
+			log: { debug: () => undefined, warn: () => undefined },
+		};
+		// Nichts live geschrieben → keine Freigabe.
+		assert.equal(await releaseEvccBatteryModeIfOwned(host, "hass.0.sel", "t"), false);
+		assert.equal(sets.length, 0);
+		// Dryrun-Write setzt keine Hoheit.
+		await writeEvccBatteryMode(host, { stateId: "hass.0.sel", mode: "charge", live: false, reason: "t" });
+		assert.equal(isEvccLiveOwned(), false);
+		// Live-Write charge → Hoheit, Freigabe schreibt unknown und löst sie wieder.
+		await writeEvccBatteryMode(host, { stateId: "hass.0.sel", mode: "charge", live: true, reason: "t" });
+		assert.equal(isEvccLiveOwned(), true);
+		assert.equal(await releaseEvccBatteryModeIfOwned(host, "hass.0.sel", "t"), true);
+		assert.equal(isEvccLiveOwned(), false);
+		const last = sets[sets.length - 1]!;
+		assert.equal(JSON.stringify(last[1]).includes("unknown"), true);
 	});
 });

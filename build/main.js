@@ -763,7 +763,11 @@ class Ems extends utils.Adapter {
     async onUnload(callback) {
         (0, export_handler_1.stopDiagnosticMode)();
         await (0, ems_light_1.stopEmsLightPhase1)();
-        void (0, battery_1.batteryUnloadRestore)(this).catch(() => undefined);
+        // Begrenzt abwarten, damit die evcc-Freigabe vor dem Prozessende noch rausgeht.
+        await Promise.race([
+            (0, battery_1.batteryUnloadRestore)(this).catch(() => undefined),
+            new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
         (0, battery_1.stopBatteryModule)(null);
         (0, immersion_heater_1.stopImmersionHeaterModule)();
         (0, air_conditioning_1.stopAirConditioningModule)();

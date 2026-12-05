@@ -95,6 +95,34 @@ export interface EvccWriteResult {
 	rejectCode: string | null;
 }
 
+/**
+ * Hat EMS gerade real (live) einen Nicht-Normal-Modus an evcc geschrieben? Nur dann ist eine
+ * Freigabe nötig — in Trockenlauf-Zeiten wurde nie etwas geschrieben.
+ */
+let evccLiveOwned = false;
+
+export function isEvccLiveOwned(): boolean {
+	return evccLiveOwned;
+}
+
+export function __resetEvccLiveOwnedForTest(): void {
+	evccLiveOwned = false;
+}
+
+/**
+ * Erzwungene Freigabe („unknown“) außerhalb des regulären Ablaufs: Adapter-Stopp, Live → Dryrun/Aus,
+ * Failsafe. Schreibt nur, wenn EMS zuvor real einen Modus gesetzt hat.
+ */
+export async function releaseEvccBatteryModeIfOwned(
+	host: DeviceWriteHost & { log: { debug: (m: string) => void; warn: (m: string) => void } },
+	stateId: string,
+	reason: string,
+): Promise<boolean> {
+	if (!evccLiveOwned || !stateId.trim()) return false;
+	const r = await writeEvccBatteryMode(host, { stateId, mode: "normal", live: true, reason });
+	return r.written;
+}
+
 export async function writeEvccBatteryMode(
 	host: DeviceWriteHost & { log: { debug: (m: string) => void; warn: (m: string) => void } },
 	params: EvccWriteParams,
@@ -113,6 +141,7 @@ export async function writeEvccBatteryMode(
 			force: true,
 		});
 		if (r.blocked) return { written: false, simulated: false, rejectCode: r.blockReason ?? "blocked" };
+		if (r.written) evccLiveOwned = params.mode !== "normal";
 		return { written: r.written, simulated: false, rejectCode: null };
 	} catch (e) {
 		host.log.warn(`battery evcc mode write failed ${params.stateId}: ${String(e)}`);

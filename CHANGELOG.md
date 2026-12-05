@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.114] – 2026-12-05
+
+### Geändert
+- Batterie über evcc: Der gesetzte evcc-Modus (z. B. „charge“) wird jetzt auch dann real freigegeben („unknown“), wenn Live endet (Add-on auf Dryrun/Aus, Governance aus), beim Adapter-Stopp (bis zu 4 s abgewartet) und im Failsafe bei nicht erreichbarem EMS. Vorher wäre der Modus dort nur simuliert freigegeben worden bzw. hätte bis zum evcc-Auto-Reset gestanden. Freigegeben wird nur, wenn EMS zuvor real geschrieben hat.
+
 ## [0.4.113] – 2026-12-05
 
 ### Geändert

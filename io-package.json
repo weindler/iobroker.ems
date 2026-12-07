@@ -1,7 +1,7 @@
 {
 	"common": {
 		"name": "ems",
-		"version": "0.4.117",
+		"version": "0.4.118",
 		"dataFolder": "ems.%INSTANCE%",
 		"encryptedNative": [
 			"energyforecast_token"

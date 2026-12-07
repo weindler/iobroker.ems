@@ -208,7 +208,8 @@ function countForecastFallbacks(forecast) {
         if (!entry)
             continue;
         if (entry.fallback_level !== "none" &&
-            entry.fallback_level !== "season_weekday_segment") {
+            entry.fallback_level !== "season_weekday_segment" &&
+            entry.fallback_level !== "season_day_type_segment") {
             n += 1;
         }
     }

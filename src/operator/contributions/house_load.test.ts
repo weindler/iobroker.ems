@@ -58,6 +58,21 @@ describe("house load contribution", () => {
 		assert.match(c.reasonDe, /Fallback/);
 	});
 
+	it("Tagestyp-Fallback (Werktag statt einzelner Wochentag) bleibt gültig", () => {
+		const forecast = segmentForecast();
+		forecast.segments.morning!.fallback_level = "season_day_type_segment";
+		const c = buildHouseLoadContribution({
+			now,
+			timezone: "Europe/Berlin",
+			status: "ready",
+			confidence: 40,
+			forecastToday: forecast,
+			forecastTomorrow: null,
+			lastUpdate: now.toISOString(),
+		});
+		assert.equal(c.quality.status, "valid");
+	});
+
 	it("does not invent null as zero for missing forecast", () => {
 		const c = buildHouseLoadContribution({
 			now,

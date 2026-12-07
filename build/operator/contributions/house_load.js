@@ -83,8 +83,10 @@ function buildHouseLoadContribution(input) {
         const ready = input.status === "ready" || input.status === "degraded";
         const fallbackToday = worstFallbackLevel(input.forecastToday);
         const fallbackTomorrow = worstFallbackLevel(input.forecastTomorrow);
-        const heavyFallback = (fallbackToday && fallbackToday !== "none" && fallbackToday !== "season_weekday_segment") ||
-            (fallbackTomorrow && fallbackTomorrow !== "none" && fallbackTomorrow !== "season_weekday_segment");
+        // Gleiche Jahreszeit + Tagestyp (Werktag/Wochenende) ist eine belastbare Schätzung, wenn für den
+        // einzelnen Wochentag noch zu wenige Messwerte vorliegen: kein "starker" Fallback.
+        const lightFallback = (level) => !level || level === "none" || level === "season_weekday_segment" || level === "season_day_type_segment";
+        const heavyFallback = !lightFallback(fallbackToday) || !lightFallback(fallbackTomorrow);
         if (ready && !heavyFallback) {
             status = input.status === "degraded" ? "degraded" : "valid";
             reasonDe =

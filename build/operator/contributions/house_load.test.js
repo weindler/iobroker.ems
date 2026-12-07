@@ -56,6 +56,20 @@ function segmentForecast() {
         strict_1.default.equal(c.quality.status, "degraded");
         strict_1.default.match(c.reasonDe, /Fallback/);
     });
+    (0, node_test_1.it)("Tagestyp-Fallback (Werktag statt einzelner Wochentag) bleibt gültig", () => {
+        const forecast = segmentForecast();
+        forecast.segments.morning.fallback_level = "season_day_type_segment";
+        const c = (0, house_load_1.buildHouseLoadContribution)({
+            now,
+            timezone: "Europe/Berlin",
+            status: "ready",
+            confidence: 40,
+            forecastToday: forecast,
+            forecastTomorrow: null,
+            lastUpdate: now.toISOString(),
+        });
+        strict_1.default.equal(c.quality.status, "valid");
+    });
     (0, node_test_1.it)("does not invent null as zero for missing forecast", () => {
         const c = (0, house_load_1.buildHouseLoadContribution)({
             now,

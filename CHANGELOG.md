@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.118] – 2026-12-07
+
+### Behoben
+- Batterie-Preisplanung (Netzladung/Entladesperre nach Tibber-Preisen) war grundlos abgeschaltet: Hatte der heutige Wochentag für einzelne Tagesabschnitte noch zu wenige Messwerte, nutzt die Hauslast-Prognose den Durchschnitt gleichen Tagestyps (Werktag) derselben Jahreszeit. Das wurde fälschlich als stark eingeschränkte Prognose gewertet, und der Plan enthielt dadurch nur PV-Überschuss, keine Preisentscheidung. Dieser Fallback gilt jetzt als belastbar. Geladen wird weiterhin nur, wenn sich der Preisunterschied nach Verlusten und Verschleiß lohnt.
+
 ## [0.4.117] – 2026-12-05
 
 ### Behoben

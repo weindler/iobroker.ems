@@ -21,7 +21,6 @@ async function updateSnowDetection(host: ContributionsReadHost, pvDetails: Recor
 	if (next.reasonDe) await setStateIfChanged(host, "learning.pv_bias.snow_status_de", next.reasonDe);
 	if (next.suspected !== prev.suspected) {
 		await setStateIfChanged(host, "ems_mirror.snow_cover_suspected", next.suspected);
-		host.log?.info?.(`PV: ${next.reasonDe}`);
 	}
 }
 

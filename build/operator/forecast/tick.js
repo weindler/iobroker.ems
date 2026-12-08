@@ -5,8 +5,26 @@ exports.forecastPlanRevisionForTest = forecastPlanRevisionForTest;
 exports.runForecastPlanTick = runForecastPlanTick;
 const state_write_1 = require("../../policy/core/state_write");
 const read_1 = require("../contributions/read");
+const pv_snow_1 = require("../contributions/pv_snow");
 const build_1 = require("./build");
 const states_1 = require("./states");
+/** Schneeerkennung: Zustand in States (übersteht Neustart und Nacht); Wirkung beim nächsten Plan-Tick. */
+async function updateSnowDetection(host, pvDetails) {
+    const expected = typeof pvDetails.intradayExpectedSoFarKwh === "number" ? pvDetails.intradayExpectedSoFarKwh : null;
+    const actual = typeof pvDetails.intradayActualSoFarKwh === "number" ? pvDetails.intradayActualSoFarKwh : null;
+    const factorState = await host.getStateAsync?.("learning.pv_bias.snow_factor");
+    const prevFactor = typeof factorState?.val === "number" && factorState.val < 1 ? factorState.val : 1;
+    const prev = prevFactor < 1
+        ? { suspected: true, factor: prevFactor, reasonDe: "" }
+        : pv_snow_1.SNOW_NONE;
+    const next = (0, pv_snow_1.evaluateSnow)(prev, expected, actual);
+    await (0, state_write_1.setStateIfChanged)(host, "learning.pv_bias.snow_factor", next.factor);
+    if (next.reasonDe)
+        await (0, state_write_1.setStateIfChanged)(host, "learning.pv_bias.snow_status_de", next.reasonDe);
+    if (next.suspected !== prev.suspected) {
+        await (0, state_write_1.setStateIfChanged)(host, "ems_mirror.snow_cover_suspected", next.suspected);
+    }
+}
 let lastRevisionPayload = "";
 let revision = 0;
 function resetForecastPlanRevisionForTest() {
@@ -34,6 +52,8 @@ async function runForecastPlanTick(host, gridForecast, flexibleContributions = [
             }
             await (0, state_write_1.setStateIfChanged)(host, "learning.pv_bias.intraday_status_de", String(pvDetails.intradayReasonDe ?? ""));
         }
+        if (pvDetails)
+            await updateSnowDetection(host, pvDetails);
     }
     catch {
         /* Anzeige-States — nie den Plan blockieren */

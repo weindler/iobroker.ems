@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.buildPvContribution = buildPvContribution;
+const pv_snow_1 = require("./pv_snow");
 const quality_1 = require("../quality");
 const contribution_ids_1 = require("../contribution_ids");
 const time_1 = require("../time");
@@ -101,6 +102,14 @@ function buildPvContribution(input) {
                 dayKwhByKey.set(day.dateKey, day.correctedKwh);
             }
         }
+        for (const day of input.horizonDays) {
+            if (!day.dateKey || day.dayIndex < 1)
+                continue;
+            const f = (0, pv_snow_1.snowFactorForDayIndex)(input.snowFactor, day.dayIndex);
+            const v = dayKwhByKey.get(day.dateKey);
+            if (f < 1 && v !== undefined && v !== null && Number.isFinite(v))
+                dayKwhByKey.set(day.dateKey, v * f);
+        }
         const orderedKeys = [...dayKwhByKey.keys()].sort();
         for (const dateKey of orderedKeys) {
             const kwh = dayKwhByKey.get(dateKey) ?? null;
@@ -153,6 +162,7 @@ function buildPvContribution(input) {
             intradayExpectedSoFarKwh: intradayResult ? intradayResult.expectedSoFarKwh : null,
             intradayActualSoFarKwh: intradayResult ? intradayResult.actualSoFarKwh : null,
             intradayReasonDe: intradayResult ? intradayResult.reasonDe : null,
+            snowFactor: input.snowFactor ?? null,
             pvProfileNoteDe: input.shape?.siteProfile?.noteDe ?? null,
             slotResolution: shapeActive ? "weather_shaped_15min" : "daily_only",
             slotNoteDe: shapeActive

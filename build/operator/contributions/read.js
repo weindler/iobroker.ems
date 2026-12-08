@@ -292,6 +292,7 @@ async function collectContributions(host, now, gridForecast) {
     horizonDays[0].confidencePct = pvConfidence;
     horizonDays[1].correctedKwh = correctedTomorrowKwh;
     horizonDays[1].confidencePct = pvConfidence;
+    const snowFactor = await readNum(host, "learning.pv_bias.snow_factor");
     const pvShape = await readPvShapeInput(host, timezone);
     const actualTodayKwh = await readActualPvTodayKwh(host, now, timezone);
     const actualRecent = rememberActualAndRecent(now.getTime(), actualTodayKwh);
@@ -309,6 +310,7 @@ async function collectContributions(host, now, gridForecast) {
         shape: pvShape,
         actualTodayKwh,
         actualRecent,
+        snowFactor,
     };
     const weatherCfg = (0, config_2.weatherConfigFromAdapter)(host.config);
     const tempMetric = weatherCfg.metrics.temp;

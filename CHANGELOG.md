@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.119] – 2026-12-08
+
+### Hinzugefügt
+- Schnee-/Abdeckungserkennung für die PV-Prognose: Liefert die Anlage im Tagesverlauf weniger als 15 % der bis dahin erwarteten Energie (Summe seit Tagesbeginn, mindestens 0,8 kWh erwartet), vermutet das EMS Schnee auf den Modulen. Es setzt `ems_mirror.snow_cover_suspected` selbst und senkt die PV-Prognose für morgen (voll) und übermorgen (halb) um den gemessenen Faktor (mindestens 0,05). Der Zustand bleibt über die Nacht bestehen und endet erst, wenn die Anlage wieder mindestens 50 % der erwarteten Energie liefert. Neue Datenpunkte: `learning.pv_bias.snow_factor`, `learning.pv_bias.snow_status_de`.
+
 ## [0.4.118] – 2026-12-07
 
 ### Behoben

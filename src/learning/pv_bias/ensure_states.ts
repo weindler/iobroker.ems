@@ -59,6 +59,8 @@ export async function ensurePvBiasStates(host: StateHost): Promise<void> {
 		strState("learning.pv_bias.compare_json", "Quellenvergleich Haupt/Zweit/Ist (JSON)"),
 		numState("learning.pv_bias.intraday_factor", "PV-Korrektur im Tagesverlauf (Faktor für Rest des Tages)"),
 		strState("learning.pv_bias.profile_status_de", "PV-Profil (Dach-Faktor je Stunde) Lernstand", ""),
+		numState("learning.pv_bias.snow_factor", "PV-Prognose-Faktor bei vermuteter Schneeabdeckung (1 = keine)"),
+		strState("learning.pv_bias.snow_status_de", "Schnee/Abdeckung: Erkennung und Begründung", ""),
 		strState("learning.pv_bias.intraday_status_de", "PV-Korrektur im Tagesverlauf (Begründung)", ""),
 	];
 

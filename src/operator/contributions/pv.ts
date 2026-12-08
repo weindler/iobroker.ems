@@ -1,3 +1,4 @@
+import { snowFactorForDayIndex } from "./pv_snow";
 import type { PlanContribution, PlanSlotContribution } from "../types";
 import { operatorQuality } from "../quality";
 import { CONTRIBUTION_IDS } from "../contribution_ids";
@@ -42,6 +43,8 @@ export interface PvContributionBuildInput {
 	actualTodayKwh?: number | null;
 	/** Ertrag der letzten ~Stunde (aus gemerkten Zählerständen) als schnelleres Signal; null = unbekannt. */
 	actualRecent?: RecentActual | null;
+	/** Schnee/Abdeckung vermutet: Multiplikator für morgen (voll) und übermorgen (halb); null/1 = keine Korrektur. */
+	snowFactor?: number | null;
 }
 
 function fullDaySlots(dateKey: string, timezone: string): Array<{ startIso: string; endIso: string }> {
@@ -153,6 +156,12 @@ export function buildPvContribution(input: PvContributionBuildInput): PlanContri
 				dayKwhByKey.set(day.dateKey, day.correctedKwh);
 			}
 		}
+		for (const day of input.horizonDays) {
+			if (!day.dateKey || day.dayIndex < 1) continue;
+			const f = snowFactorForDayIndex(input.snowFactor, day.dayIndex);
+			const v = dayKwhByKey.get(day.dateKey);
+			if (f < 1 && v !== undefined && v !== null && Number.isFinite(v)) dayKwhByKey.set(day.dateKey, v * f);
+		}
 		const orderedKeys = [...dayKwhByKey.keys()].sort();
 		for (const dateKey of orderedKeys) {
 			const kwh = dayKwhByKey.get(dateKey) ?? null;
@@ -210,6 +219,7 @@ export function buildPvContribution(input: PvContributionBuildInput): PlanContri
 			intradayExpectedSoFarKwh: intradayResult ? (intradayResult as IntradayResult).expectedSoFarKwh : null,
 			intradayActualSoFarKwh: intradayResult ? (intradayResult as IntradayResult).actualSoFarKwh : null,
 			intradayReasonDe: intradayResult ? (intradayResult as IntradayResult).reasonDe : null,
+			snowFactor: input.snowFactor ?? null,
 			pvProfileNoteDe: input.shape?.siteProfile?.noteDe ?? null,
 			slotResolution: shapeActive ? "weather_shaped_15min" : "daily_only",
 			slotNoteDe: shapeActive

@@ -2,9 +2,28 @@ import { setOptionalNumberIfChanged, setStateIfChanged } from "../../policy/core
 import { collectContributions, type ContributionsReadHost } from "../contributions/read";
 import type { PlanContribution } from "../types";
 import type { GridSupplyForecast } from "../types";
+import { evaluateSnow, SNOW_NONE, type SnowState } from "../contributions/pv_snow";
 import { buildForecastPlan, forecastPlanRevisionPayload } from "./build";
 import { FORECAST_PLAN_STATE_IDS } from "./states";
 import type { ForecastPlan } from "./types";
+
+/** Schneeerkennung: Zustand in States (übersteht Neustart und Nacht); Wirkung beim nächsten Plan-Tick. */
+async function updateSnowDetection(host: ContributionsReadHost, pvDetails: Record<string, unknown>): Promise<void> {
+	const expected = typeof pvDetails.intradayExpectedSoFarKwh === "number" ? pvDetails.intradayExpectedSoFarKwh : null;
+	const actual = typeof pvDetails.intradayActualSoFarKwh === "number" ? pvDetails.intradayActualSoFarKwh : null;
+	const factorState = await host.getStateAsync?.("learning.pv_bias.snow_factor");
+	const prevFactor = typeof factorState?.val === "number" && factorState.val < 1 ? factorState.val : 1;
+	const prev: SnowState = prevFactor < 1
+		? { suspected: true, factor: prevFactor, reasonDe: "" }
+		: SNOW_NONE;
+	const next = evaluateSnow(prev, expected, actual);
+	await setStateIfChanged(host, "learning.pv_bias.snow_factor", next.factor);
+	if (next.reasonDe) await setStateIfChanged(host, "learning.pv_bias.snow_status_de", next.reasonDe);
+	if (next.suspected !== prev.suspected) {
+		await setStateIfChanged(host, "ems_mirror.snow_cover_suspected", next.suspected);
+		host.log?.info?.(`PV: ${next.reasonDe}`);
+	}
+}
 
 let lastRevisionPayload = "";
 let revision = 0;
@@ -44,6 +63,7 @@ export async function runForecastPlanTick(
 			}
 			await setStateIfChanged(host, "learning.pv_bias.intraday_status_de", String(pvDetails.intradayReasonDe ?? ""));
 		}
+		if (pvDetails) await updateSnowDetection(host, pvDetails);
 	} catch {
 		/* Anzeige-States — nie den Plan blockieren */
 	}

@@ -683,6 +683,8 @@ build/backup/admin_manage.test.js
 build/operator/supply/grid_read_energyforecast.test.js
 build/backup/admin_manage.test.js
 build/operator/contributions/pv_intraday.test.js
+build/operator/contributions/pv_snow.test.js
+build/operator/report/battery_report.test.js
 build/backup/admin_manage.test.js
 build/learning/power_rollup/registry_wallbox.test.js
 build/backup/admin_manage.test.js

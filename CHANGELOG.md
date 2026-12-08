@@ -8,6 +8,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.120] – 2026-12-08
+
+### Hinzugefügt
+- **Batterie-Bericht** (Plan gegen Ergebnis): Das EMS sichert alle ~15 Minuten Ladestand, evcc-Modus, EMS-Entscheidung, Preis, geplante Netzladung, Schnee-Faktor, PV-Ertrag und Tage bis zur Pflege-Volladung (48 h Verlauf) und schreibt daraus eine kurze Zusammenfassung: Stand jetzt, was das EMS für die Nacht geplant hatte, was tatsächlich passiert ist (Ladestand, Ladezeiten von evcc) und was aktuell geplant ist. Datenpunkte: `operator.report.battery_summary_de` (lesbar, zum Kopieren) und `operator.report.battery_log_json` (Verlauf). Damit lässt sich die Nacht auch später und vom Handy aus prüfen, obwohl der Plan ständig neu berechnet wird.
+
+### Geändert
+- **Pflege-Volladung (Top-Off)**: Das Ziel 100 % gilt jetzt schon im Vorlauf von 2 Tagen vor Ablauf des Intervalls. Im Vorlauf darf ausreichend vorhergesagte PV den Bedarf decken, sonst plant das EMS die Netzladung in den günstigsten Slots des Planungsfensters. Nach Ablauf des Intervalls wird immer aus dem Netz geladen (günstigster Preis). Die Begründung im Plan nennt die Fälligkeit und nicht mehr eine falsche Zahl „Tage überfällig“.
+
 ## [0.4.119] – 2026-12-08
 
 ### Hinzugefügt

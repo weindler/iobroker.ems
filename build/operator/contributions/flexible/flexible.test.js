@@ -306,6 +306,24 @@ function acInput(overrides = {}) {
         strict_1.default.equal(c.details.avgNightDischargeKwh, 2.4);
         strict_1.default.match(c.reasonDe, /Top-Off/);
     });
+    (0, node_test_1.it)("Pflege-Volladung: im Vorlauf (≤ 2 Tage) gilt Ziel 100 %, davor nicht", () => {
+        const learning = (days) => ({
+            status: "valid",
+            sampleDays: 40,
+            avgNightDischargeKwh: 2.4,
+            avgChargePowerW: 2600,
+            maxChargePowerW: 3000,
+            topoffDue: false,
+            topoffDaysRemaining: days,
+            estimatedRuntimeDays: 5,
+            reasonDe: "Top-Off bald",
+        });
+        const lead = (0, battery_1.buildBatteryChargeContribution)(batteryInput({ socPct: 85, batteryLearning: learning(1.5) }));
+        strict_1.default.equal(lead.details.targetSocPct, 100);
+        strict_1.default.match(lead.reasonDe, /Top-Off\) in 2 Tag/);
+        const early = (0, battery_1.buildBatteryChargeContribution)(batteryInput({ socPct: 85, batteryLearning: learning(8) }));
+        strict_1.default.notEqual(early.details.targetSocPct, 100);
+    });
     (0, node_test_1.it)("uses dynamic end-SOC from night need when top-off is not due (not policy 95%)", () => {
         const c = (0, battery_1.buildBatteryChargeContribution)(batteryInput({
             socPct: 85,

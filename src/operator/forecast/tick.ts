@@ -3,6 +3,7 @@ import { collectContributions, type ContributionsReadHost } from "../contributio
 import type { PlanContribution } from "../types";
 import type { GridSupplyForecast } from "../types";
 import { evaluateSnow, SNOW_NONE, type SnowState } from "../contributions/pv_snow";
+import { runBatteryReportTick } from "../report/battery_report_run";
 import { buildForecastPlan, forecastPlanRevisionPayload } from "./build";
 import { FORECAST_PLAN_STATE_IDS } from "./states";
 import type { ForecastPlan } from "./types";
@@ -66,6 +67,7 @@ export async function runForecastPlanTick(
 	} catch {
 		/* Anzeige-States — nie den Plan blockieren */
 	}
+	await runBatteryReportTick(host);
 	const plan = buildForecastPlan({
 		now,
 		timezone: collected.timezone,

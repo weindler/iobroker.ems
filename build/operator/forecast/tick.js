@@ -6,6 +6,7 @@ exports.runForecastPlanTick = runForecastPlanTick;
 const state_write_1 = require("../../policy/core/state_write");
 const read_1 = require("../contributions/read");
 const pv_snow_1 = require("../contributions/pv_snow");
+const battery_report_run_1 = require("../report/battery_report_run");
 const build_1 = require("./build");
 const states_1 = require("./states");
 /** Schneeerkennung: Zustand in States (übersteht Neustart und Nacht); Wirkung beim nächsten Plan-Tick. */
@@ -58,6 +59,7 @@ async function runForecastPlanTick(host, gridForecast, flexibleContributions = [
     catch {
         /* Anzeige-States — nie den Plan blockieren */
     }
+    await (0, battery_report_run_1.runBatteryReportTick)(host);
     const plan = (0, build_1.buildForecastPlan)({
         now,
         timezone: collected.timezone,

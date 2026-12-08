@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.TOPOFF_LEAD_DAYS = void 0;
 exports.chargeTargetSocPct = chargeTargetSocPct;
 exports.buildBatteryChargeContribution = buildBatteryChargeContribution;
 exports.buildBatteryDischargeContribution = buildBatteryDischargeContribution;
@@ -13,9 +14,24 @@ const types_1 = require("../types");
 const battery_end_soc_1 = require("./battery_end_soc");
 const battery_pv_cover_1 = require("./battery_pv_cover");
 const types_2 = require("./types");
-/** Top-Off durch Nutzer-Intent ODER gelerntes Intervall (`topoff_due`) überschritten. */
-function learnedTopoffDue(input) {
+/** Vorlauf (Tage) vor Ablauf des Top-Off-Intervalls: Ziel 100 % gilt schon, Netz aber nur wenn PV nicht reicht. */
+exports.TOPOFF_LEAD_DAYS = 2;
+/** Gelerntes Top-Off-Intervall abgelaufen: Vollladung ist fällig, notfalls aus dem Netz. */
+function learnedTopoffOverdue(input) {
     return input.batteryLearning?.status === "valid" && input.batteryLearning.topoffDue === true;
+}
+/**
+ * Top-Off-Ziel (100 %) aus gelerntem Intervall: im Vorlauf (letzte Tage vor Ablauf) und danach.
+ * Im Vorlauf darf ausreichend vorhergesagte PV den Bedarf decken (günstig, kein Netz);
+ * nach Ablauf wird aus dem Netz geladen (günstigste Slots), siehe `pvSurplusCoversChargeNeed`.
+ */
+function learnedTopoffDue(input) {
+    if (input.batteryLearning?.status !== "valid")
+        return false;
+    if (input.batteryLearning.topoffDue === true)
+        return true;
+    const days = input.batteryLearning.topoffDaysRemaining;
+    return days !== null && days !== undefined && Number.isFinite(days) && days <= exports.TOPOFF_LEAD_DAYS;
 }
 function resolveCapacityKwh(input) {
     const cap = (0, capacity_1.resolveCapacity)({
@@ -158,7 +174,8 @@ function buildBatteryChargeContribution(input) {
         requiredChargeEnergyKwh: requiredKwh,
         todayPvSurplusKwh,
         topOffRequested: input.topOffRequested,
-        learnedTopoffDue: learnedTopoffDue(input),
+        // Nur nach Ablauf des Intervalls ist PV-Deckung ausgeschlossen (dann Netzladung zum günstigsten Preis).
+        learnedTopoffDue: learnedTopoffOverdue(input),
     });
     /** Allocation-Energie: 0 wenn Tages-PV den SOC-Bedarf deckt (keine EMS-Lade-Slots). */
     const allocEnergyKwh = pvCovers ? 0 : requiredKwh;
@@ -189,7 +206,10 @@ function buildBatteryChargeContribution(input) {
             status = participation.status === "degraded" ? "degraded" : "valid";
             reasonDe = `Ladebedarf ${requiredKwh} kWh bis ${chargeTargetSocPct(input)} % SOC (Config-Max ${maxW} W).`;
             if (!input.topOffRequested && learnedTopoffDue(input)) {
-                reasonDe = `${reasonDe} Gelerntes Top-Off-Intervall überschritten (${input.batteryLearning?.topoffDaysRemaining !== null && input.batteryLearning?.topoffDaysRemaining !== undefined ? `${input.batteryLearning.topoffDaysRemaining} Tage überfällig` : "fällig"}).`;
+                const remaining = input.batteryLearning?.topoffDaysRemaining;
+                reasonDe = learnedTopoffOverdue(input)
+                    ? `${reasonDe} Pflege-Volladung (Top-Off) fällig, Intervall abgelaufen — Netzladung zum günstigsten Preis.`
+                    : `${reasonDe} Pflege-Volladung (Top-Off) in ${remaining !== null && remaining !== undefined ? String(Math.ceil(remaining)) : "wenigen"} Tag(en) fällig — vorher reicht PV, sonst günstigster Netzpreis.`;
             }
             if (deficitDriven) {
                 reasonDe = `${reasonDe} PV-Defizit-Ladelogik aktiv (${input.chargeLogic?.reasonDe ?? ""})`.trim();

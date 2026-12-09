@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.121] – 2026-12-09
+
+### Behoben
+- Batterie-Preisplanung: Der gelernte Wirkungsgrad (Gesamtbilanz entladen/geladen, bei dir 75 %) enthält Standby-Verluste des Speichers und machte Netzladung zu 32 ct rechnerisch unrentabel. Für Preisentscheidungen gilt jetzt mindestens 85 %.
+
 ## [0.4.120] – 2026-12-08
 
 ### Hinzugefügt

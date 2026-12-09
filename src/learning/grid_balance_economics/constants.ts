@@ -11,6 +11,13 @@ export const GRID_BALANCE_ECONOMICS_FILE = "grid_balance_economics_v1.json";
 /** Technischer Pfad-Fallback, solange kein belastbares η gelernt ist. */
 export const ETA_PATH_FALLBACK = 0.92;
 
+/**
+ * Untergrenze für den Wirkungsgrad in Preisentscheidungen. Der Bilanz-Wert (entladen/geladen über Wochen)
+ * enthält Standby- und Eigenverbrauch des Speichers, die nicht vom einzelnen Ladevorgang abhängen.
+ * Als Grenzkosten pro geladener kWh würde er die Netzladung sonst systematisch zu teuer rechnen.
+ */
+export const ETA_PATH_DECISION_MIN = 0.85;
+
 /** Kleine wirtschaftliche Hysterese (ct/kWh) — kein Mini-Rauschen als Entscheidung. */
 export const DEFAULT_ECONOMICS_MARGIN_CT_PER_KWH = 1.5;
 

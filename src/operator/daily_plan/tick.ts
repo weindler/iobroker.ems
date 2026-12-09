@@ -26,7 +26,7 @@ import { evaluateBatteryOpportunityCost } from "./battery_opportunity_cost";
 import { evaluateBatteryReplaceCost } from "./battery_replace_cost";
 import { statisticsConfigFromAdapter } from "../../statistics/config";
 import { GRID_BALANCE_ECONOMICS_STATE_IDS } from "../../learning/grid_balance_economics/ensure_states";
-import { ETA_PATH_FALLBACK } from "../../learning/grid_balance_economics/constants";
+import { ETA_PATH_DECISION_MIN, ETA_PATH_FALLBACK } from "../../learning/grid_balance_economics/constants";
 import { listActiveOverrides } from "../../ai/override_ledger";
 import {
 	mergeOpportunityMarginWithOverride,
@@ -622,7 +622,8 @@ export async function runDailyPlanTick(
 	const etaPvUsable = (await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvUsable))?.val === true;
 	const etaGridUsable = (await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridUsable))?.val === true;
 	const etaPvLearned = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvPath))?.val);
-	const etaGridLearned = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridPath))?.val);
+	const etaGridRaw = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridPath))?.val);
+	const etaGridLearned = etaGridRaw != null && etaGridRaw > 0 ? Math.max(etaGridRaw, ETA_PATH_DECISION_MIN) : etaGridRaw;
 	const configuredChargeEta = batteryWinterPlanConfigFromAdapter(host.config).chargeEfficiencyPct / 100;
 	const measuredDischargeEta = etaGridUsable && etaGridLearned != null && etaGridLearned > 0 && etaGridLearned <= 1
 		? etaGridLearned / configuredChargeEta : null;

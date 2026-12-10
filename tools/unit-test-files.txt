@@ -561,6 +561,7 @@ build/backup/admin_manage.test.js
 build/addons/battery/grid_balance.test.js
 build/backup/admin_manage.test.js
 build/addons/battery/evcc_output.test.js
+build/addons/battery/manual_charge.test.js
 build/backup/admin_manage.test.js
 build/addons/battery/grid_balance_contract.test.js
 build/backup/admin_manage.test.js

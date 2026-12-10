@@ -120,6 +120,11 @@ export const BAT = {
 		wouldWrite: `${BATTERY_BASE}.evcc_out.would_write`,
 		reasonDe: `${BATTERY_BASE}.evcc_out.reason_de`,
 	},
+	manual: {
+		gridCharge: `${BATTERY_BASE}.manual.grid_charge`,
+		targetSocPct: `${BATTERY_BASE}.manual.target_soc_pct`,
+		statusDe: `${BATTERY_BASE}.manual.status_de`,
+	},
 	diagnostics: {
 		missingMappings: `${BATTERY_BASE}.diagnostics.missing_mappings`,
 		lastWriteState: `${BATTERY_BASE}.diagnostics.last_write_state`,
@@ -237,6 +242,9 @@ export const BATTERY_PUBLIC_STATE_IDS = new Set<string>([
 	BAT.runtime.batterySetpointOwner,
 	BAT.runtime.batterySetpointKind,
 	BAT.runtime.batterySetpointW,
+	BAT.manual.gridCharge,
+	BAT.manual.targetSocPct,
+	BAT.manual.statusDe,
 	BAT.evccOut.path,
 	BAT.evccOut.desiredMode,
 	BAT.evccOut.lastWrittenMode,
@@ -396,6 +404,17 @@ function batteryStateDefs(): Def[] {
 		{ id: BAT.runtime.batteryReleaseReason, common: txt("Setpoint-Release-Grund"), defVal: "" },
 		{ id: BAT.runtime.batteryLastReleaseAt, common: txt("Letzter Setpoint-Release"), defVal: "" },
 
+		{
+			id: BAT.manual.gridCharge,
+			common: { name: "Manuell: Batterie aus dem Netz laden", type: "boolean", role: "switch", read: true, write: true, def: false },
+			defVal: false,
+		},
+		{
+			id: BAT.manual.targetSocPct,
+			common: { name: "Manuell: Ladeziel", type: "number", role: "level", unit: "%", min: 10, max: 100, read: true, write: true, def: 80 },
+			defVal: 80,
+		},
+		{ id: BAT.manual.statusDe, common: txt("Manuelles Netzladen: Status"), defVal: "" },
 		{ id: BAT.evccOut.path, common: txt("Schreibweg Hausbatterie"), defVal: "sonnen" },
 		{ id: BAT.evccOut.desiredMode, common: txt("evcc-Batteriemodus gewünscht (normal/hold/charge)"), defVal: "" },
 		{ id: BAT.evccOut.lastWrittenMode, common: txt("evcc-Batteriemodus zuletzt geschrieben"), defVal: "" },

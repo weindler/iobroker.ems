@@ -64,6 +64,7 @@ import {
 	releaseEvccBatteryModeIfOwned,
 	type EvccOutputState,
 } from "./evcc_output";
+import { decideManualCharge } from "./manual_charge";
 import { executeBatteryWrite, type BatteryWriteHost, type FinalWriteGate } from "./runtime/execute";
 import { emptyOwnership, isForeignManualControl } from "./runtime/ownership";
 import { evaluateStopCondition } from "./runtime/safety";
@@ -941,10 +942,19 @@ async function controlTickInner(host: Host): Promise<void> {
 			tibberRewardsRuntime === true ||
 			evConflict.conflict ||
 			(evccBatteryModeHold && !recentOwnHold);
+		const manual = decideManualCharge({
+			enabled: await readRelBool(host, BAT.manual.gridCharge),
+			targetSocPct: await readRelNumber(host, BAT.manual.targetSocPct),
+			socPct: snapshot.telemetry.socPct,
+		});
+		if (manual.reset) await host.setStateAsync(BAT.manual.gridCharge, { val: false, ack: true });
+		await setStateIfChanged(host, BAT.manual.statusDe, manual.statusDe);
 		const decision =
 			runtime.faultCode !== null || runtime.lockout
 				? { mode: null, reasonDe: "Störung/Sperre — EMS schreibt nichts an das evcc-System" }
-				: decideEvccBatteryMode({ intent: deviceIntent, externalAuthority });
+				: manual.charge
+					? { mode: "charge" as const, reasonDe: `Manuelles Netzladen (VIS): ${manual.statusDe}` }
+					: decideEvccBatteryMode({ intent: deviceIntent, externalAuthority });
 		const evccLive = liveWriteAllowed && !executionOff && governanceEnabled;
 		// Live verlassen (Dryrun/Aus/Governance) mit aktivem evcc-Modus: real freigeben, nicht nur simulieren.
 		if (!evccLive && isEvccLiveOwned()) {

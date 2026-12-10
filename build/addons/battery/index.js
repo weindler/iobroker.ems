@@ -37,6 +37,7 @@ const mapping_1 = require("./mapping");
 const registry_1 = require("./profiles/registry");
 const fsm_1 = require("./runtime/fsm");
 const evcc_output_1 = require("./evcc_output");
+const manual_charge_1 = require("./manual_charge");
 const execute_1 = require("./runtime/execute");
 const ownership_1 = require("./runtime/ownership");
 const safety_1 = require("./runtime/safety");
@@ -767,9 +768,19 @@ async function controlTickInner(host) {
             tibberRewardsRuntime === true ||
             evConflict.conflict ||
             (evccBatteryModeHold && !recentOwnHold);
+        const manual = (0, manual_charge_1.decideManualCharge)({
+            enabled: await readRelBool(host, ensure_states_1.BAT.manual.gridCharge),
+            targetSocPct: await readRelNumber(host, ensure_states_1.BAT.manual.targetSocPct),
+            socPct: snapshot.telemetry.socPct,
+        });
+        if (manual.reset)
+            await host.setStateAsync(ensure_states_1.BAT.manual.gridCharge, { val: false, ack: true });
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.manual.statusDe, manual.statusDe);
         const decision = runtime.faultCode !== null || runtime.lockout
             ? { mode: null, reasonDe: "Störung/Sperre — EMS schreibt nichts an das evcc-System" }
-            : (0, evcc_output_1.decideEvccBatteryMode)({ intent: deviceIntent, externalAuthority });
+            : manual.charge
+                ? { mode: "charge", reasonDe: `Manuelles Netzladen (VIS): ${manual.statusDe}` }
+                : (0, evcc_output_1.decideEvccBatteryMode)({ intent: deviceIntent, externalAuthority });
         const evccLive = liveWriteAllowed && !executionOff && governanceEnabled;
         // Live verlassen (Dryrun/Aus/Governance) mit aktivem evcc-Modus: real freigeben, nicht nur simulieren.
         if (!evccLive && (0, evcc_output_1.isEvccLiveOwned)()) {

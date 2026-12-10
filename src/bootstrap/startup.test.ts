@@ -491,10 +491,11 @@ describe("bootstrap cold start recovery", () => {
 		 * Zusätzlich zu den EV-/Tibber- und PV-Horizon-States
 		 * bleiben drei für die Batterie-Preisbrücke benötigte Laufzeit-States erhalten;
 		 * +4 für die Batterie-Hardwaregrenzen (addons.battery.limits.hardware_*), Obergrenze 792.
+		 * +3 für manuelles Netzladen (addons.battery.manual: Schalter, Ladeziel, Status), Obergrenze 795.
 		 * State-Explosionen bleiben sichtbar.
 		 */
 		assert.ok(
-			states <= 792,
+			states <= 795,
 			`empty-config states=${states} channels=${channels} areas=${JSON.stringify(byArea)}`,
 		);
 		assert.ok(states >= 250, `unexpectedly small surface states=${states}`);

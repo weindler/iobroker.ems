@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.122] – 2026-12-10
+
+### Neu
+- Manuelles Netzladen für die VIS: `addons.battery.manual.grid_charge` (Schalter) und `addons.battery.manual.target_soc_pct` (Ladeziel, Standard 80 %). Solange der Schalter an ist und der Ladestand unter dem Ziel liegt, fordert das EMS über evcc den Modus „laden“ an, also über denselben Weg wie der Tagesplan. Bei Ziel erreicht oder ungültigem Ziel springt der Schalter zurück. Status in `manual.status_de`. Störung/Sperre hat Vorrang, im Dryrun wird nur simuliert.
+
 ## [0.4.121] – 2026-12-09
 
 ### Behoben

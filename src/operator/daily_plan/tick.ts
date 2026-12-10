@@ -753,6 +753,10 @@ export async function runDailyPlanTick(
 			val: batteryDischargeAuthorization.maxDischargeW,
 			ack: true,
 		});
+		await host.setStateAsync("planner.battery_discharge.min_price_ct", {
+			val: Math.round(batteryDischargeAuthorizationInputBase.minPriceCtPerKwh * 10) / 10,
+			ack: true,
+		});
 		await host.setStateAsync("planner.battery_discharge.reason_de", {
 			val: batteryDischargeAuthorization.reasonDe,
 			ack: true,

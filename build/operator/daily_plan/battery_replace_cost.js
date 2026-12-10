@@ -7,12 +7,14 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.evaluateBatteryReplaceCost = evaluateBatteryReplaceCost;
 const constants_1 = require("../../learning/grid_balance_economics/constants");
+/** Ersatzkosten betreffen die nächsten 24 h; Preise mehrerer Tage später (Spitzen übermorgen) zählen nicht. */
+const REPLACE_HORIZON_MS = 24 * 3600_000;
 function finite(n) {
     return n != null && Number.isFinite(n);
 }
 function laterPrices(input) {
     return input.priceSlots
-        .filter((s) => s.startMs > input.nowMs && finite(s.importCtPerKwh))
+        .filter((s) => s.startMs > input.nowMs && s.startMs <= input.nowMs + REPLACE_HORIZON_MS && finite(s.importCtPerKwh))
         .map((s) => s.importCtPerKwh);
 }
 function cheapestLater(prices) {
@@ -50,15 +52,15 @@ function evaluateBatteryReplaceCost(input) {
         feedIn != null) {
         return result(feedIn / etaPv, "surplus_export", `C_replace: PV-Überschuss füllt die Batterie voraussichtlich — Wert ≈ Einspeisung/η_pv (${feedIn.toFixed(1)}/${etaPv.toFixed(2)}).`, 0.75, true);
     }
+    /* B) Günstiges Netzladen im Fenster deckt späteren Bedarf billiger als der Spitzenpreis (Vorrang vor C). */
+    if (input.gridChargeAllowed && cheap != null && (peak == null || cheap + 4 < peak)) {
+        return result(cheap / etaGrid, "grid_charge", `C_replace: Wiederbeschaffung über Netzladefenster ${cheap.toFixed(1)} ct/kWh / η_grid ${etaGrid.toFixed(2)}.`, 0.65, true);
+    }
     /* C) Extra-kWh wird später gebraucht, um teuren Bezug zu vermeiden. */
     const needLater = (predictedUntilPv != null && headroom != null && predictedUntilPv > headroom + 0.15) ||
         (laterDemand > 0.15 && headroom != null && laterDemand - pvLeft > headroom + 0.15);
     if (needLater && peak != null && !(pvLeft > (predictedUntilPv ?? laterDemand) + 0.5)) {
         return result(peak, "later_avoided_import", `C_replace: Batterieenergie später für teureren Bezug nötig — Wert ${peak.toFixed(1)} ct/kWh.`, 0.7, true);
-    }
-    /* B) Erwartetes / erlaubtes günstiges Netzladen. */
-    if (input.gridChargeAllowed && cheap != null && (peak == null || cheap + 4 < peak)) {
-        return result(cheap / etaGrid, "grid_charge", `C_replace: Wiederbeschaffung über Netzladefenster ${cheap.toFixed(1)} ct/kWh / η_grid ${etaGrid.toFixed(2)}.`, 0.65, true);
     }
     /* A) Sichere PV-Wiederauffüllung. */
     if (pvLeft > 1 && feedIn != null && (headroom == null || pvLeft >= 0.5)) {

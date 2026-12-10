@@ -57,6 +57,10 @@ async function ensurePlannerStates(host, _options) {
             common: { name: "Batterie-Entladebudget (Netzausgleich) W", type: "number", role: "value", read: true, write: false, def: 0 },
             defaultVal: 0,
         },
+        {
+            id: "planner.battery_discharge.min_price_ct",
+            common: { name: "Netzausgleich: wirksame Mindestpreisschwelle ct/kWh", type: "number", role: "value", unit: "ct/kWh", read: true, write: false },
+        },
         strState("planner.battery_discharge.reason_de", "Batterie-Entladebudget Begründung", ""),
         /*
          * BLOCK B — Battery Opportunity Cost (Explainability, additiv). Rein informativ;

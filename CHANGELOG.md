@@ -8,6 +8,12 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.125] – 2026-12-10
+
+### Behoben
+- Netzausgleich: Ersatzkosten der Batterie. Geplantes günstiges Netzladen (Ladepreis ÷ Wirkungsgrad) hat jetzt Vorrang vor dem Spitzenpreis; Preise zählen nur für die nächsten 24 Stunden. Vorher setzte der höchste Preis mehrerer Tage die Schwelle auf rund 50 ct und der Netzausgleich blieb dauerhaft blockiert.
+- Die wirksame Preisschwelle (dynamisch, aus dem Tagesplan) steht jetzt in `planner.battery_discharge.min_price_ct`. Karte „Netzausgleich“, Tibber-Preisgrafik (Linie „Preisschwelle Netzausgleich“) und die Freigabeprüfung im Batterie-Add-on benutzen diesen Wert statt des festen Admin-Mindestpreises.
+
 ## [0.4.124] – 2026-12-10
 
 ### Behoben

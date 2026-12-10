@@ -136,6 +136,7 @@ let controlTimer: NodeJS.Timeout | null = null;
 let runtime: SonnenRuntime = initialSonnenRuntime(Date.now());
 let gridBalancePausedByFsm = false;
 let ownershipLive = false;
+let lastEffectiveMinPriceCt: number | null = null;
 let evccOutState: EvccOutputState = EVCC_OUTPUT_INITIAL;
 let prevLiveWriteAllowed = false;
 let ticking = false;
@@ -1041,6 +1042,11 @@ async function controlTickInner(host: Host): Promise<void> {
 			? config.gridBalance.offsetHighSocW
 			: config.gridBalance.offsetLowSocW;
 
+	// Wirksame (dynamische) Preisschwelle aus dem Tagesplaner; ohne Wert gilt der Admin-Mindestpreis.
+	const plannerMinPriceCt = asNum((await host.getStateAsync("planner.battery_discharge.min_price_ct"))?.val);
+	const effectiveMinPriceCt =
+		plannerMinPriceCt != null && plannerMinPriceCt > 0 ? plannerMinPriceCt : config.gridBalance.minPriceCtPerKwh;
+	lastEffectiveMinPriceCt = effectiveMinPriceCt;
 	const safetyInput: GridBalanceSafetyInput = {
 		adminEnabled: config.gridBalance.enabled,
 		emsMirrorEnabled: config.gridBalance.enabled,
@@ -1061,7 +1067,7 @@ async function controlTickInner(host: Host): Promise<void> {
 		dailyPlanAuthoritative,
 		mode1Active: runtime.ownership.active,
 		priceNowCt,
-		priceMinCt: config.gridBalance.minPriceCtPerKwh,
+		priceMinCt: effectiveMinPriceCt,
 		economicsUsable: (await host.getStateAsync("planner.battery_discharge.economics_usable"))?.val === true,
 		evConflictKind: evConflict.kind,
 		externalEvAuthority: (evAuthority ?? "").toLowerCase() === "external",
@@ -1262,7 +1268,7 @@ async function controlTickInner(host: Host): Promise<void> {
 		dailyPlan: dailyPlanContext,
 		decisionSource: runtimeDecisionSource,
 		priceNowCt,
-		priceMinCt: config.gridBalance.minPriceCtPerKwh,
+		priceMinCt: lastEffectiveMinPriceCt ?? config.gridBalance.minPriceCtPerKwh,
 	});
 }
 

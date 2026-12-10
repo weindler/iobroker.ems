@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.124] – 2026-12-10
+
+### Behoben
+- Netzausgleich schreibt nichts mehr auf `control.discharge`, solange die Batterie nicht im Normalbetrieb ist (evcc-Modus charge/hold/holddischarge/holdcharge oder Sonnen im Manuellmodus ohne EMS-Besitz). Auch die Freigabe mit 0 W entfällt dann. Die Sperr-Warnung „battery write blocked (ownership_invalid)“ kann dadurch nicht mehr entstehen.
+
 ## [0.4.123] – 2026-12-10
 
 ### Behoben

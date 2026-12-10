@@ -922,7 +922,12 @@ async function controlTickInner(host) {
     const gbState = table.set_discharge_power.targetState;
     let gbWouldWrite = false;
     let gbEffective = gbDecision.effectivePowerW;
-    if ((gbDecision.shouldWrite || gbDecision.shouldRelease) && gbState.length > 0) {
+    // Batterie nicht im Normalbetrieb (evcc lädt/hält, Sonnen im Manuellmodus ohne EMS-Besitz):
+    // Netzausgleich schreibt dann gar nichts auf discharge, auch keine Freigabe mit 0.
+    const evccModeLower = (evccBatteryMode ?? "").toLowerCase();
+    const gbBlockedByBattery = foreignOwnershipConflict ||
+        ["charge", "holdcharge", "hold", "holddischarge"].includes(evccModeLower);
+    if ((gbDecision.shouldWrite || gbDecision.shouldRelease) && gbState.length > 0 && !gbBlockedByBattery) {
         if (gbDecision.shouldRelease && (0, setpoint_session_1.getBatterySetpointSession)().owner === "grid_balance") {
             (0, setpoint_session_1.setBatterySetpointSession)((0, setpoint_session_1.markReleasePending)((0, setpoint_session_1.getBatterySetpointSession)(), "grid_balance_idle"));
         }

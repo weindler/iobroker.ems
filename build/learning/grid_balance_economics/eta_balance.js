@@ -107,9 +107,12 @@ function etaFromBalance(allDays, capacityKwh) {
     if (!Number.isFinite(eta) || eta < constants_1.ETA_PLAUSIBLE_MIN || eta > constants_1.ETA_PLAUSIBLE_MAX) {
         return { ...r, eta: null, reasonDe: `Bilanz ${run.length} Tage ergab ${(eta * 100).toFixed(0)} % — unplausibel, verworfen.` };
     }
+    const regNote = !reg
+        ? `Regression nicht möglich (${run.length} Tage, mind. ${exports.REGRESSION_MIN_DAYS} und genug Streuung der Ladung nötig).`
+        : `Regression verworfen (η ${(reg.slope * 100).toFixed(0)} %, Eigenverbrauch ${reg.standbyKwhPerDay.toFixed(2)} kWh/Tag, Passung ${(reg.r2 * 100).toFixed(0)} %; verlangt Passung ≥ ${Math.round(exports.REGRESSION_MIN_R2 * 100)} %, η ${Math.round(constants_1.ETA_PLAUSIBLE_MIN * 100)}–100 %, Eigenverbrauch ≥ 0).`;
     return {
         ...r,
         eta: Math.round(eta * 1000) / 1000,
-        reasonDe: `Aus der Gesamtbilanz der letzten ${run.length} Tage: ${discharged.toFixed(1)} kWh entladen bei ${charged.toFixed(1)} kWh geladen (Speicherinhalt ${storedChange >= 0 ? "+" : ""}${storedChange.toFixed(1)} kWh).`,
+        reasonDe: `Aus der Gesamtbilanz der letzten ${run.length} Tage: ${discharged.toFixed(1)} kWh entladen bei ${charged.toFixed(1)} kWh geladen (Speicherinhalt ${storedChange >= 0 ? "+" : ""}${storedChange.toFixed(1)} kWh). ${regNote}`,
     };
 }

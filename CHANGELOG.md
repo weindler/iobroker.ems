@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.127] – 2026-12-10
+
+### Geändert
+- Wirkungsgrad-Lernen: Wenn die Regression (Zyklus-η gegen Eigenverbrauch) nicht gilt, nennt `eta_reason_de` jetzt den Grund (zu wenige Tage, zu wenig Streuung oder Passung, η, Eigenverbrauch), statt nur die Gesamtbilanz zu zeigen.
+
 ## [0.4.126] – 2026-12-10
 
 ### Geändert

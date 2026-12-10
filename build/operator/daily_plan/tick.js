@@ -553,10 +553,8 @@ async function runDailyPlanTick(host, forecastPlan) {
     const ecoConfidence = (0, state_util_1.asNum)((await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.confidence))?.val);
     const etaPvUsable = (await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvUsable))?.val === true;
     const etaGridUsable = (await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridUsable))?.val === true;
-    const etaPvRaw = (0, state_util_1.asNum)((await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvPath))?.val);
-    const etaPvLearned = etaPvRaw != null && etaPvRaw > 0 ? Math.max(etaPvRaw, constants_1.ETA_PATH_DECISION_MIN) : etaPvRaw;
-    const etaGridRaw = (0, state_util_1.asNum)((await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridPath))?.val);
-    const etaGridLearned = etaGridRaw != null && etaGridRaw > 0 ? Math.max(etaGridRaw, constants_1.ETA_PATH_DECISION_MIN) : etaGridRaw;
+    const etaPvLearned = (0, state_util_1.asNum)((await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvPath))?.val);
+    const etaGridLearned = (0, state_util_1.asNum)((await host.getStateAsync(ensure_states_1.GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridPath))?.val);
     const configuredChargeEta = (0, battery_winter_config_1.batteryWinterPlanConfigFromAdapter)(host.config).chargeEfficiencyPct / 100;
     const measuredDischargeEta = etaGridUsable && etaGridLearned != null && etaGridLearned > 0 && etaGridLearned <= 1
         ? etaGridLearned / configuredChargeEta : null;

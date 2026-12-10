@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.126] – 2026-12-10
+
+### Geändert
+- Wirkungsgrad: Die feste Untergrenze von 85 % (0.4.121/0.4.123) entfällt, sie war geschätzt. Stattdessen trennt das Lernen jetzt den Zyklus-Wirkungsgrad vom festen Eigenverbrauch des Speichers (Standby, Wechselrichter-Leerlauf): Regression entladen = η · (geladen − Zunahme des Speicherinhalts) − Eigenverbrauch je Tag. Die Gesamtbilanz (bisher 75 %) enthält den Eigenverbrauch, der nicht von der zusätzlich geladenen kWh abhängt. Die Regression braucht mindestens 10 lückenlose Tage, genug Streuung und eine Passung von mindestens 60 %; sonst gilt weiter die Gesamtbilanz. Begründung (Zyklus-η, Eigenverbrauch, Gesamtbilanz) steht in `learning.grid_balance_economics.eta_reason_de`.
+
 ## [0.4.125] – 2026-12-10
 
 ### Behoben

@@ -4,19 +4,13 @@
  * Kein W_native, kein theoretisches Offset-Energiemodell.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LOOKBACK_DAYS = exports.MAX_GB_SEGMENTS_PER_DAY = exports.MAX_OFF_WINDOWS_PER_DAY = exports.ETA_PLAUSIBLE_MAX = exports.ETA_PLAUSIBLE_MIN = exports.MIN_ETA_ENERGY_KWH = exports.MIN_ETA_SESSIONS = exports.BETA_PLAUSIBLE_MAX = exports.BETA_PLAUSIBLE_MIN = exports.ALPHA_PLAUSIBLE_MAX = exports.ALPHA_PLAUSIBLE_MIN = exports.MAX_RELATIVE_IQR = exports.MIN_PAIRS_SLOT_FALLBACK = exports.MIN_PAIRS_FOR_USABLE = exports.MIN_GB_ENERGY_KWH = exports.MATCH_HOUR_ABS = exports.MATCH_DEFICIT_ABS_W = exports.MATCH_DEFICIT_REL = exports.MATCH_SOC_ABS_PCT = exports.MATCH_PV_ABS_W = exports.MATCH_PV_REL = exports.MATCH_HOUSE_ABS_W = exports.MATCH_HOUSE_REL = exports.MIN_STABLE_PHASE_SEC = exports.STABILITY_ABS_FLOOR_GB_W = exports.STABILITY_ABS_FLOOR_GRID_W = exports.STABILITY_ABS_FLOOR_PV_W = exports.STABILITY_ABS_FLOOR_HOUSE_W = exports.STABILITY_REL_TOL = exports.STABILITY_MIN_SAMPLES = exports.DEFAULT_ECONOMICS_MARGIN_CT_PER_KWH = exports.ETA_PATH_DECISION_MIN = exports.ETA_PATH_FALLBACK = exports.GRID_BALANCE_ECONOMICS_FILE = exports.GRID_BALANCE_ECONOMICS_CATEGORY = exports.GRID_BALANCE_ECONOMICS_SCHEMA = exports.GRID_BALANCE_ECONOMICS_MODULE = void 0;
+exports.LOOKBACK_DAYS = exports.MAX_GB_SEGMENTS_PER_DAY = exports.MAX_OFF_WINDOWS_PER_DAY = exports.ETA_PLAUSIBLE_MAX = exports.ETA_PLAUSIBLE_MIN = exports.MIN_ETA_ENERGY_KWH = exports.MIN_ETA_SESSIONS = exports.BETA_PLAUSIBLE_MAX = exports.BETA_PLAUSIBLE_MIN = exports.ALPHA_PLAUSIBLE_MAX = exports.ALPHA_PLAUSIBLE_MIN = exports.MAX_RELATIVE_IQR = exports.MIN_PAIRS_SLOT_FALLBACK = exports.MIN_PAIRS_FOR_USABLE = exports.MIN_GB_ENERGY_KWH = exports.MATCH_HOUR_ABS = exports.MATCH_DEFICIT_ABS_W = exports.MATCH_DEFICIT_REL = exports.MATCH_SOC_ABS_PCT = exports.MATCH_PV_ABS_W = exports.MATCH_PV_REL = exports.MATCH_HOUSE_ABS_W = exports.MATCH_HOUSE_REL = exports.MIN_STABLE_PHASE_SEC = exports.STABILITY_ABS_FLOOR_GB_W = exports.STABILITY_ABS_FLOOR_GRID_W = exports.STABILITY_ABS_FLOOR_PV_W = exports.STABILITY_ABS_FLOOR_HOUSE_W = exports.STABILITY_REL_TOL = exports.STABILITY_MIN_SAMPLES = exports.DEFAULT_ECONOMICS_MARGIN_CT_PER_KWH = exports.ETA_PATH_FALLBACK = exports.GRID_BALANCE_ECONOMICS_FILE = exports.GRID_BALANCE_ECONOMICS_CATEGORY = exports.GRID_BALANCE_ECONOMICS_SCHEMA = exports.GRID_BALANCE_ECONOMICS_MODULE = void 0;
 exports.GRID_BALANCE_ECONOMICS_MODULE = "grid_balance_economics";
 exports.GRID_BALANCE_ECONOMICS_SCHEMA = 1;
 exports.GRID_BALANCE_ECONOMICS_CATEGORY = "learning/grid_balance_economics";
 exports.GRID_BALANCE_ECONOMICS_FILE = "grid_balance_economics_v1.json";
 /** Technischer Pfad-Fallback, solange kein belastbares η gelernt ist. */
 exports.ETA_PATH_FALLBACK = 0.92;
-/**
- * Untergrenze für den Wirkungsgrad in Preisentscheidungen. Der Bilanz-Wert (entladen/geladen über Wochen)
- * enthält Standby- und Eigenverbrauch des Speichers, die nicht vom einzelnen Ladevorgang abhängen.
- * Als Grenzkosten pro geladener kWh würde er die Netzladung sonst systematisch zu teuer rechnen.
- */
-exports.ETA_PATH_DECISION_MIN = 0.85;
 /** Kleine wirtschaftliche Hysterese (ct/kWh) — kein Mini-Rauschen als Entscheidung. */
 exports.DEFAULT_ECONOMICS_MARGIN_CT_PER_KWH = 1.5;
 /** Stabilität: Mindestanzahl aufeinanderfolgender Messungen. */

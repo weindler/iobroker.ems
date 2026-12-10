@@ -29,6 +29,20 @@ function evaluateFinalWriteGate(gate) {
         return { passed: false, rejectCode: "ownership_invalid" };
     return { passed: true, rejectCode: null };
 }
+const BLOCKED_WARN_INTERVAL_MS = 10 * 60_000;
+const blockedWarnAt = new Map();
+/** Gesperrte Writes laufen im Sekundentakt: pro Ursache nur alle 10 Minuten als Warnung, sonst Debug. */
+function logBlockedWrite(host, message, key) {
+    const now = Date.now();
+    const last = blockedWarnAt.get(key) ?? 0;
+    if (now - last >= BLOCKED_WARN_INTERVAL_MS) {
+        blockedWarnAt.set(key, now);
+        host.log.warn(`${message} (weitere gleiche Meldungen max. alle 10 Minuten)`);
+    }
+    else {
+        host.log.debug(message);
+    }
+}
 /**
  * EINZIGE zentrale Write-Funktion für reale Batterie-Datenpunkte.
  * Dryrun simuliert exakt denselben Ablauf wie Live, schreibt aber nie real.
@@ -71,7 +85,7 @@ async function executeBatteryWrite(host, params) {
     }
     const gate = evaluateFinalWriteGate(params.gate);
     if (!gate.passed) {
-        host.log.warn(`battery write blocked (${gate.rejectCode}) ${params.kind}=${params.value} → ${params.stateId}`);
+        logBlockedWrite(host, `battery write blocked (${gate.rejectCode}) ${params.kind}=${params.value} → ${params.stateId}`, `${gate.rejectCode}|${params.kind}|${params.stateId}`);
         return {
             ...base,
             executed: false,

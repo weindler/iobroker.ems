@@ -26,6 +26,7 @@ import { evaluateBatteryOpportunityCost } from "./battery_opportunity_cost";
 import { evaluateBatteryReplaceCost } from "./battery_replace_cost";
 import { statisticsConfigFromAdapter } from "../../statistics/config";
 import { GRID_BALANCE_ECONOMICS_STATE_IDS } from "../../learning/grid_balance_economics/ensure_states";
+import { localDateKeyInTimezone } from "../time";
 import { ETA_PATH_DECISION_MIN, ETA_PATH_FALLBACK } from "../../learning/grid_balance_economics/constants";
 import { listActiveOverrides } from "../../ai/override_ledger";
 import {
@@ -591,8 +592,11 @@ export async function runDailyPlanTick(
 		Number.isFinite(reserveCapacityKwh)
 			? ((socPct - centralReserve.requiredSocAtPvEndPct) / 100) * reserveCapacityKwh
 			: null;
+	// Nur PV, die heute noch kommt: das ganze Prognosefenster (mehrere Tage) täuschte „PV füllt die Batterie“ vor
+	// und senkte die dynamische Preisschwelle der Entladung auf Einspeisewerte.
+	const todayKeyForPv = localDateKeyInTimezone(now, timezone);
 	const pvRemainingTodayKwh = reserveSlots
-		.filter((s) => s.startMs > now.getTime())
+		.filter((s) => s.startMs > now.getTime() && localDateKeyInTimezone(new Date(s.startMs), timezone) === todayKeyForPv)
 		.reduce((sum, s) => sum + s.pvKwh, 0);
 	const immersionFlexContribution = forecastPlan.contributions.find(
 		(c) => c.contributionId === CONTRIBUTION_IDS.IMMERSION_FLEXIBLE,
@@ -621,7 +625,8 @@ export async function runDailyPlanTick(
 	const ecoConfidence = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.confidence))?.val);
 	const etaPvUsable = (await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvUsable))?.val === true;
 	const etaGridUsable = (await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridUsable))?.val === true;
-	const etaPvLearned = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvPath))?.val);
+	const etaPvRaw = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaPvPath))?.val);
+	const etaPvLearned = etaPvRaw != null && etaPvRaw > 0 ? Math.max(etaPvRaw, ETA_PATH_DECISION_MIN) : etaPvRaw;
 	const etaGridRaw = asNum((await host.getStateAsync(GRID_BALANCE_ECONOMICS_STATE_IDS.etaGridPath))?.val);
 	const etaGridLearned = etaGridRaw != null && etaGridRaw > 0 ? Math.max(etaGridRaw, ETA_PATH_DECISION_MIN) : etaGridRaw;
 	const configuredChargeEta = batteryWinterPlanConfigFromAdapter(host.config).chargeEfficiencyPct / 100;

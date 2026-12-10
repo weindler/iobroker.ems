@@ -8,6 +8,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.123] – 2026-12-10
+
+### Behoben
+- Netzausgleich, dynamische Preisschwelle: Die Ersatzkosten der Batterie rechneten „PV füllt die Batterie wieder“ mit der PV-Prognose des gesamten Planungsfensters (mehrere Tage) statt nur mit der PV, die heute noch kommt. Dadurch lagen die Ersatzkosten bei etwa 12 ct (Einspeisewert) und der feste Mindestpreis von 25 ct blieb allein maßgeblich. Jetzt zählt nur die PV des heutigen Tages, danach gilt bei geplantem Netzladen der Ladepreis geteilt durch den Wirkungsgrad (rund 35 ct).
+- Log: „battery write blocked (ownership_invalid) …“ kam im Sekundentakt, solange evcc die Batterie lud (Sonnen im Manuellmodus, nicht vom EMS besessen). Gleiche Sperrmeldungen erscheinen jetzt höchstens alle 10 Minuten als Warnung, sonst als Debug.
+- Der gelernte PV-Pfad-Wirkungsgrad wird wie der Netzpfad für Preisentscheidungen auf mindestens 85 % begrenzt.
+
 ## [0.4.122] – 2026-12-10
 
 ### Neu

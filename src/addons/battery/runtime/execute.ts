@@ -74,6 +74,21 @@ export interface BatteryWriteResult {
 	expectedFeedback: number | null;
 }
 
+const BLOCKED_WARN_INTERVAL_MS = 10 * 60_000;
+const blockedWarnAt = new Map<string, number>();
+
+/** Gesperrte Writes laufen im Sekundentakt: pro Ursache nur alle 10 Minuten als Warnung, sonst Debug. */
+function logBlockedWrite(host: BatteryWriteHost, message: string, key: string): void {
+	const now = Date.now();
+	const last = blockedWarnAt.get(key) ?? 0;
+	if (now - last >= BLOCKED_WARN_INTERVAL_MS) {
+		blockedWarnAt.set(key, now);
+		host.log.warn(`${message} (weitere gleiche Meldungen max. alle 10 Minuten)`);
+	} else {
+		host.log.debug(message);
+	}
+}
+
 /**
  * EINZIGE zentrale Write-Funktion für reale Batterie-Datenpunkte.
  * Dryrun simuliert exakt denselben Ablauf wie Live, schreibt aber nie real.
@@ -123,9 +138,8 @@ export async function executeBatteryWrite(
 
 	const gate = evaluateFinalWriteGate(params.gate);
 	if (!gate.passed) {
-		host.log.warn(
-			`battery write blocked (${gate.rejectCode}) ${params.kind}=${params.value} → ${params.stateId}`,
-		);
+		logBlockedWrite(host, `battery write blocked (${gate.rejectCode}) ${params.kind}=${params.value} → ${params.stateId}`,
+			`${gate.rejectCode}|${params.kind}|${params.stateId}`);
 		return {
 			...base,
 			executed: false,

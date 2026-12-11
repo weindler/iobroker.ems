@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.129] – 2026-12-11
+
+### Behoben
+- Netzausgleich blieb nach einem beendeten Ladevorgang auf `controller_not_grid_balance` stehen (Preis und Freigabe passten, `requested_discharge_w` > 0, aber keine Aktion). Die Pause des Netzausgleichs durch den Ladeablauf wird jetzt aufgehoben, sobald kein Ladeablauf mehr läuft (Zustand idle/completed/rejected) und keine EMS-Ownership besteht.
+
 ## [0.4.128] – 2026-12-11
 
 ### Behoben

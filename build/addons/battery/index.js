@@ -703,6 +703,14 @@ async function controlTickInner(host) {
         gridBalancePausedByFsm = true;
     if (step.gridBalance === "restore")
         gridBalancePausedByFsm = false;
+    // Kein Ladeablauf aktiv und keine EMS-Ownership: eine „Pause“ kann nichts mehr halten.
+    // Ohne diese Sicherung blieb der Netzausgleich nach einem beendeten Ladevorgang dauerhaft auf
+    // controller_not_grid_balance stehen, falls das „restore“ des Ablaufs nie kam.
+    if (gridBalancePausedByFsm &&
+        !runtime.ownership.active &&
+        (runtime.state === "idle" || runtime.state === "completed" || runtime.state === "rejected")) {
+        gridBalancePausedByFsm = false;
+    }
     if (step.log)
         host.log[step.log.level](step.log.msg);
     // Apply FSM writes through the single central write function.

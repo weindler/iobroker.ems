@@ -24,6 +24,16 @@ describe("evcc-Batteriemodus", () => {
 		assert.equal(decideEvccBatteryMode({ intent: { action: "self_consumption", energySource: "unknown" }, externalAuthority: false }).mode, null);
 	});
 
+	it("Netzladen stoppt beim Ladeziel und startet erst 2 Punkte darunter neu", () => {
+		const base = { intent: { action: "grid_charge" as const, energySource: "grid" as const, targetSocPct: 34 }, externalAuthority: false };
+		assert.equal(decideEvccBatteryMode({ ...base, socPct: 30, currentlyCharging: true }).mode, "charge");
+		assert.equal(decideEvccBatteryMode({ ...base, socPct: 34, currentlyCharging: true }).mode, null);
+		assert.equal(decideEvccBatteryMode({ ...base, socPct: 95, currentlyCharging: true }).mode, null);
+		assert.equal(decideEvccBatteryMode({ ...base, socPct: 33, currentlyCharging: false }).mode, null);
+		assert.equal(decideEvccBatteryMode({ ...base, socPct: 32, currentlyCharging: false }).mode, "charge");
+		assert.equal(decideEvccBatteryMode({ ...base, socPct: null, currentlyCharging: false }).mode, "charge");
+	});
+
 	it("externe Steuerung (Tibber/evcc) → EMS schreibt nichts", () => {
 		const d = decideEvccBatteryMode({ intent: { action: "hold", energySource: "unknown" }, externalAuthority: true });
 		assert.equal(d.mode, null);

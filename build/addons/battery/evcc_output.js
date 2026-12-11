@@ -19,6 +19,14 @@ function decideEvccBatteryMode(input) {
     }
     const action = input.intent.action;
     if (action === "grid_charge" || (action === "charge" && input.intent.energySource === "grid")) {
+        const target = input.intent.targetSocPct ?? null;
+        const soc = input.socPct ?? null;
+        if (target != null && soc != null) {
+            // Ziel-SOC einhalten: bei Erreichen stoppen, Neustart erst 2 Prozentpunkte darunter (kein Flattern).
+            if (soc >= target || (!input.currentlyCharging && soc > target - 2)) {
+                return { mode: null, reasonDe: `Ladeziel ${Math.round(target)} % erreicht (Batterie ${Math.round(soc)} %) — evcc-Modus „normal“.` };
+            }
+        }
         return { mode: "charge", reasonDe: "Geplantes Netzladen — evcc-Modus „laden“." };
     }
     if (action === "hold" || action === "protect_reserve") {

@@ -15,6 +15,15 @@ const evcc_output_1 = require("./evcc_output");
         strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ intent: { action: "protect_reserve", energySource: "unknown" }, externalAuthority: false }).mode, "hold");
         strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ intent: { action: "self_consumption", energySource: "unknown" }, externalAuthority: false }).mode, null);
     });
+    (0, node_test_1.it)("Netzladen stoppt beim Ladeziel und startet erst 2 Punkte darunter neu", () => {
+        const base = { intent: { action: "grid_charge", energySource: "grid", targetSocPct: 34 }, externalAuthority: false };
+        strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ ...base, socPct: 30, currentlyCharging: true }).mode, "charge");
+        strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ ...base, socPct: 34, currentlyCharging: true }).mode, null);
+        strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ ...base, socPct: 95, currentlyCharging: true }).mode, null);
+        strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ ...base, socPct: 33, currentlyCharging: false }).mode, null);
+        strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ ...base, socPct: 32, currentlyCharging: false }).mode, "charge");
+        strict_1.default.equal((0, evcc_output_1.decideEvccBatteryMode)({ ...base, socPct: null, currentlyCharging: false }).mode, "charge");
+    });
     (0, node_test_1.it)("externe Steuerung (Tibber/evcc) → EMS schreibt nichts", () => {
         const d = (0, evcc_output_1.decideEvccBatteryMode)({ intent: { action: "hold", energySource: "unknown" }, externalAuthority: true });
         strict_1.default.equal(d.mode, null);

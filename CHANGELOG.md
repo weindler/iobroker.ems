@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.128] – 2026-12-11
+
+### Behoben
+- evcc-Schreibweg: zusätzliche Sicherung beim Netzladen. Der evcc-Modus „charge“ wird nur noch geschrieben, solange der Ladestand unter dem Ziel-SOC des Intents liegt; Neustart erst 2 Prozentpunkte darunter. (Die Ursache für das Laden bis 95 % in der Nacht auf 11.12. ist damit nicht geklärt, siehe nächsten Eintrag.)
+
 ## [0.4.127] – 2026-12-10
 
 ### Geändert

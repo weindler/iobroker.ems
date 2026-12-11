@@ -955,7 +955,12 @@ async function controlTickInner(host: Host): Promise<void> {
 				? { mode: null, reasonDe: "Störung/Sperre — EMS schreibt nichts an das evcc-System" }
 				: manual.charge
 					? { mode: "charge" as const, reasonDe: `Manuelles Netzladen (VIS): ${manual.statusDe}` }
-					: decideEvccBatteryMode({ intent: deviceIntent, externalAuthority });
+					: decideEvccBatteryMode({
+						intent: deviceIntent,
+						externalAuthority,
+						socPct: snapshot.telemetry.socPct,
+						currentlyCharging: evccOutState.lastWrittenMode === "charge",
+					});
 		const evccLive = liveWriteAllowed && !executionOff && governanceEnabled;
 		// Live verlassen (Dryrun/Aus/Governance) mit aktivem evcc-Modus: real freigeben, nicht nur simulieren.
 		if (!evccLive && isEvccLiveOwned()) {

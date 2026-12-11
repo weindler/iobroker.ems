@@ -119,6 +119,9 @@ export async function runBatteryReportTick(host: ContributionsReadHost, now: Dat
 			pv: await readNum(host, "learning.pv_bias.actual_today_kwh"),
 			topoff: await readNum(host, "learning.battery_runtime.topoff_days_remaining"),
 		};
+		const planReason = (await readStr(host, "planner.intent.daily_plan.reason_de"))?.slice(0, 300) ?? null;
+		const lastBr = [...log].reverse().find((x) => x.br != null)?.br ?? null;
+		if (planReason && planReason !== lastBr) entry.br = planReason;
 		const next = appendEntry(log, entry, nowMs);
 		const tz = intentAdminConfigFromAdapter(host.config).timezone;
 		if (next !== log) {

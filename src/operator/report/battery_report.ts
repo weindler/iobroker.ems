@@ -25,6 +25,8 @@ export type ReportEntry = {
 	pv: number | null;
 	/** Tage bis zur fälligen Pflege-Volladung. */
 	topoff: number | null;
+	/** Begründung des Tagesplans (Preisoptimierung: Ziel-SOC, kWh, Preisspanne) — nur bei Änderung gespeichert. */
+	br?: string | null;
 };
 
 const MIN_GAP_MS = 15 * 60_000;

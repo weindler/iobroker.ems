@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.130] – 2026-12-11
+
+### Geändert
+- Batterie-Bericht: Das Log speichert jetzt bei jeder Änderung die Begründung des Tagesplans (Ziel-SOC, Netzladung in kWh, Preisspanne, Verluste). Damit lässt sich nachvollziehen, warum der Plan nachts von 1 kWh auf rund 9 kWh gewachsen ist.
+
 ## [0.4.129] – 2026-12-11
 
 ### Behoben

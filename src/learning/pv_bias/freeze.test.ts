@@ -5,6 +5,7 @@ import {
 	decideForecastFreeze,
 	freezeInstantMs,
 	localDateKey,
+	rollFrozenForecast,
 } from "./freeze";
 
 function atLocal(hours: number, minutes: number, dayOffset = 0): Date {
@@ -87,5 +88,30 @@ describe("pv_bias freeze", () => {
 		const d = new Date(ms!);
 		assert.equal(d.getHours(), 6);
 		assert.equal(d.getMinutes(), 0);
+	});
+});
+
+describe("pv_bias rollFrozenForecast (Tageswechsel)", () => {
+	const frozen = { today: 1.881, tomorrow: 6.367 };
+	it("gleicher Tag: unverändert", () => {
+		const r = rollFrozenForecast(frozen, atLocal(5, 59, -0).toISOString(), atLocal(12, 0));
+		assert.equal(r.today, 1.881);
+		assert.equal(r.tomorrow, 6.367);
+		assert.equal(r.rolled, false);
+	});
+	it("nach Mitternacht: gestriger Morgen-Wert wird heutiger Wert", () => {
+		const r = rollFrozenForecast(frozen, atLocal(5, 59, -1).toISOString(), atLocal(2, 0));
+		assert.equal(r.today, 6.367);
+		assert.equal(r.tomorrow, null);
+		assert.equal(r.rolled, true);
+	});
+	it("Snapshot älter als ein Tag: keine Werte", () => {
+		const r = rollFrozenForecast(frozen, atLocal(5, 59, -3).toISOString(), atLocal(2, 0));
+		assert.equal(r.today, null);
+		assert.equal(r.tomorrow, null);
+	});
+	it("ohne Zeitstempel: unverändert", () => {
+		const r = rollFrozenForecast(frozen, null, atLocal(2, 0));
+		assert.equal(r.today, 1.881);
 	});
 });

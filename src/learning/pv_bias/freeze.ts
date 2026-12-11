@@ -190,13 +190,38 @@ export async function runForecastFreeze(host: ForecastFreezeHost, cfg: PvBiasCon
 	await recordForecastDailySnapshot(host, cfg, snap.frozenTodayKwh, snap.frozenSource);
 }
 
+/**
+ * Tageswechsel zwischen Mitternacht und dem nächsten Freeze: Der gestern eingefrorene Wert für
+ * „morgen“ ist jetzt der Wert für „heute“. Ohne diese Verschiebung galt nachts der Forecast von
+ * gestern als „heute“ (z. B. 1,9 statt 6,4 kWh) und der Plan lud entsprechend zu viel nach.
+ * Ist der Snapshot älter als einen Tag, gibt es keinen gültigen eingefrorenen Wert.
+ */
+export function rollFrozenForecast(
+	frozen: { today: number | null; tomorrow: number | null },
+	frozenAtTs: string | null,
+	now: Date,
+): { today: number | null; tomorrow: number | null; rolled: boolean } {
+	if (!frozenAtTs) return { ...frozen, rolled: false };
+	const at = new Date(frozenAtTs);
+	if (Number.isNaN(at.getTime())) return { ...frozen, rolled: false };
+	const dayMs = 24 * 3_600_000;
+	const startOfDay = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+	const diffDays = Math.round((startOfDay(now) - startOfDay(at)) / dayMs);
+	if (diffDays <= 0) return { ...frozen, rolled: false };
+	if (diffDays === 1) return { today: frozen.tomorrow, tomorrow: null, rolled: true };
+	return { today: null, tomorrow: null, rolled: true };
+}
+
 export async function readFrozenForecast(
 	host: ForecastFreezeHost,
-): Promise<{ today: number | null; tomorrow: number | null }> {
+	now: Date = new Date(),
+): Promise<{ today: number | null; tomorrow: number | null; rolled: boolean }> {
 	const todaySt = await host.getStateAsync(FROZEN_TODAY_STATE_ID);
 	const tomorrowSt = await host.getStateAsync(FROZEN_TOMORROW_STATE_ID);
-	return {
-		today: asNum(todaySt?.val),
-		tomorrow: asNum(tomorrowSt?.val),
-	};
+	const atSt = await host.getStateAsync("learning.pv_bias.frozen_at_ts");
+	return rollFrozenForecast(
+		{ today: asNum(todaySt?.val), tomorrow: asNum(tomorrowSt?.val) },
+		typeof atSt?.val === "string" ? atSt.val : null,
+		now,
+	);
 }

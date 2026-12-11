@@ -4,6 +4,7 @@ exports.localDateKey = exports.freezeInstantMs = exports.FROZEN_TOMORROW_STATE_I
 exports.decideForecastFreeze = decideForecastFreeze;
 exports.buildFreezeSnapshot = buildFreezeSnapshot;
 exports.runForecastFreeze = runForecastFreeze;
+exports.rollFrozenForecast = rollFrozenForecast;
 exports.readFrozenForecast = readFrozenForecast;
 const state_util_1 = require("../../ems_light/state_util");
 const snapshot_1 = require("./snapshot");
@@ -145,11 +146,30 @@ async function runForecastFreeze(host, cfg) {
     host.log.debug?.(`PV-Bias Freeze: today=${snap.frozenTodayKwh} kWh source=${snap.frozenSource}`);
     await (0, snapshot_1.recordForecastDailySnapshot)(host, cfg, snap.frozenTodayKwh, snap.frozenSource);
 }
-async function readFrozenForecast(host) {
+/**
+ * Tageswechsel zwischen Mitternacht und dem nächsten Freeze: Der gestern eingefrorene Wert für
+ * „morgen“ ist jetzt der Wert für „heute“. Ohne diese Verschiebung galt nachts der Forecast von
+ * gestern als „heute“ (z. B. 1,9 statt 6,4 kWh) und der Plan lud entsprechend zu viel nach.
+ * Ist der Snapshot älter als einen Tag, gibt es keinen gültigen eingefrorenen Wert.
+ */
+function rollFrozenForecast(frozen, frozenAtTs, now) {
+    if (!frozenAtTs)
+        return { ...frozen, rolled: false };
+    const at = new Date(frozenAtTs);
+    if (Number.isNaN(at.getTime()))
+        return { ...frozen, rolled: false };
+    const dayMs = 24 * 3_600_000;
+    const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((startOfDay(now) - startOfDay(at)) / dayMs);
+    if (diffDays <= 0)
+        return { ...frozen, rolled: false };
+    if (diffDays === 1)
+        return { today: frozen.tomorrow, tomorrow: null, rolled: true };
+    return { today: null, tomorrow: null, rolled: true };
+}
+async function readFrozenForecast(host, now = new Date()) {
     const todaySt = await host.getStateAsync(exports.FROZEN_TODAY_STATE_ID);
     const tomorrowSt = await host.getStateAsync(exports.FROZEN_TOMORROW_STATE_ID);
-    return {
-        today: (0, state_util_1.asNum)(todaySt?.val),
-        tomorrow: (0, state_util_1.asNum)(tomorrowSt?.val),
-    };
+    const atSt = await host.getStateAsync("learning.pv_bias.frozen_at_ts");
+    return rollFrozenForecast({ today: (0, state_util_1.asNum)(todaySt?.val), tomorrow: (0, state_util_1.asNum)(tomorrowSt?.val) }, typeof atSt?.val === "string" ? atSt.val : null, now);
 }

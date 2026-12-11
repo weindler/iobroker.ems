@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.131] – 2026-12-11
+
+### Behoben
+- PV-Prognose nach Mitternacht: Der eingefrorene Forecast wurde erst beim nächsten Freeze (ca. 06:00) auf den neuen Tag umgestellt. Von Mitternacht bis dahin galt der Wert von gestern als „heute“ (z. B. 1,9 statt 6,4 kWh) und der von heute als „morgen“. Die Planung rechnete nachts mit viel zu wenig PV und lud zu viel Strom nach. Jetzt rückt der gestern eingefrorene „morgen“-Wert nach dem Tageswechsel auf „heute“; fehlende Werte kommen aus dem Live-Rohforecast.
+
 ## [0.4.130] – 2026-12-11
 
 ### Geändert

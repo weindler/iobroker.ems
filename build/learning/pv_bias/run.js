@@ -134,7 +134,14 @@ async function runPvBiasLearning(host) {
         }
         const rawTodayKwh = await readLiveRawForecast(host, cfg.rawTodayStateId, "forecast.pv.today_kwh");
         const rawTomorrowKwh = await readLiveRawForecast(host, cfg.rawTomorrowStateId, "forecast.pv.tomorrow_kwh");
-        const frozen = cfg.freezeEnabled ? await (0, freeze_1.readFrozenForecast)(host) : { today: null, tomorrow: null };
+        const frozenRead = cfg.freezeEnabled
+            ? await (0, freeze_1.readFrozenForecast)(host)
+            : { today: null, tomorrow: null, rolled: false };
+        // Nach Tageswechsel vor dem neuen Freeze: fehlende Werte aus dem Live-Rohforecast ergänzen.
+        const frozen = {
+            today: frozenRead.today ?? (frozenRead.rolled ? rawTodayKwh : null),
+            tomorrow: frozenRead.tomorrow ?? (frozenRead.rolled ? rawTomorrowKwh : null),
+        };
         // Forecast-History für vergangene Tage: echte Provider-History (mehrtägig).
         // Der ems-interne Freeze-State hat keine Tiefe → nur als Heute-Override nutzen.
         const forecastHistoryStateId = cfg.historyForecastStateId || cfg.rawTodayStateId || freeze_1.FROZEN_TODAY_STATE_ID;

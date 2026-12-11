@@ -78,3 +78,27 @@ function atLocal(hours, minutes, dayOffset = 0) {
         strict_1.default.equal(d.getMinutes(), 0);
     });
 });
+(0, node_test_1.describe)("pv_bias rollFrozenForecast (Tageswechsel)", () => {
+    const frozen = { today: 1.881, tomorrow: 6.367 };
+    (0, node_test_1.it)("gleicher Tag: unverändert", () => {
+        const r = (0, freeze_1.rollFrozenForecast)(frozen, atLocal(5, 59, -0).toISOString(), atLocal(12, 0));
+        strict_1.default.equal(r.today, 1.881);
+        strict_1.default.equal(r.tomorrow, 6.367);
+        strict_1.default.equal(r.rolled, false);
+    });
+    (0, node_test_1.it)("nach Mitternacht: gestriger Morgen-Wert wird heutiger Wert", () => {
+        const r = (0, freeze_1.rollFrozenForecast)(frozen, atLocal(5, 59, -1).toISOString(), atLocal(2, 0));
+        strict_1.default.equal(r.today, 6.367);
+        strict_1.default.equal(r.tomorrow, null);
+        strict_1.default.equal(r.rolled, true);
+    });
+    (0, node_test_1.it)("Snapshot älter als ein Tag: keine Werte", () => {
+        const r = (0, freeze_1.rollFrozenForecast)(frozen, atLocal(5, 59, -3).toISOString(), atLocal(2, 0));
+        strict_1.default.equal(r.today, null);
+        strict_1.default.equal(r.tomorrow, null);
+    });
+    (0, node_test_1.it)("ohne Zeitstempel: unverändert", () => {
+        const r = (0, freeze_1.rollFrozenForecast)(frozen, null, atLocal(2, 0));
+        strict_1.default.equal(r.today, 1.881);
+    });
+});

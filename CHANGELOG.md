@@ -8,6 +8,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Geändert (0.4.142)
+- Batterie (direkte Sonnen-Steuerung): Halten und Normalbetrieb wechseln nur noch zum Beginn einer Viertelstunde, passend zu den viertelstündlichen Tibber-Preisen. Ein Wechsel mitten in der Viertelstunde wird bis zur nächsten aufgeschoben; so wird der Backup-Puffer höchstens einmal je Viertelstunde umgeschrieben. Laden beginnt und endet weiter sofort; Auto-Netzladen, manuelles Laden und Störungen wirken ebenfalls sofort.
+- Klartext: Geplantes späteres Halten wird als „Von … bis …“ beschrieben (aus 0.4.141).
+
 ### Geändert (0.4.141)
 - Klartext: Liegt das geplante Halten noch in der Zukunft, steht jetzt „Von … bis … Uhr wird die Batterie gehalten … Bis dahin versorgt sie das Haus normal.“ Vorher stand „wird bis … gehalten“, obwohl die Batterie gerade normal lief (Puffer 10 %). Hält die Steuerung tatsächlich nicht, behauptet der Text das auch nicht mehr.
 

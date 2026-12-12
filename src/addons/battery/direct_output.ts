@@ -262,3 +262,39 @@ export function sonnenDeviceFault(input: { dcShutdownReason: unknown; systemStat
 	if (sys && sys.toLowerCase() !== "ongrid") return true;
 	return false;
 }
+
+/** Tibber-Preise wechseln viertelstündlich — Halten/Normal soll höchstens einmal je Viertelstunde wechseln. */
+export const PLAN_MODE_SLOT_MS = 15 * 60_000;
+
+export type PlanModeLatch = { slot: number; mode: DirectBatteryMode; reasonDe: string };
+
+/**
+ * Plan-Modus zur Viertelstunde einrasten: Ein Wechsel zwischen „hold“ und „normal“ innerhalb
+ * derselben Viertelstunde wird bis zum nächsten Viertelstunden-Beginn aufgeschoben. Laden
+ * beginnt oder endet sofort (Ziel-SOC, Obergrenze), damit nie überladen wird.
+ */
+export function latchPlanMode(
+	prev: PlanModeLatch | null,
+	nowMs: number,
+	wanted: { mode: DirectBatteryMode; reasonDe: string },
+): { mode: DirectBatteryMode; reasonDe: string; latch: PlanModeLatch } {
+	const slot = Math.floor(nowMs / PLAN_MODE_SLOT_MS);
+	const holdNormal = (m: DirectBatteryMode) => m === "hold" || m === "normal";
+	if (
+		prev &&
+		prev.slot === slot &&
+		prev.mode !== wanted.mode &&
+		holdNormal(prev.mode) &&
+		holdNormal(wanted.mode)
+	) {
+		const nextMs = (slot + 1) * PLAN_MODE_SLOT_MS;
+		const hm = new Date(nextMs).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+		return {
+			mode: prev.mode,
+			reasonDe: `${prev.reasonDe} Wechsel erst zur nächsten Viertelstunde (${hm} Uhr).`,
+			latch: prev,
+		};
+	}
+	const latch = { slot, mode: wanted.mode, reasonDe: wanted.reasonDe };
+	return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch };
+}

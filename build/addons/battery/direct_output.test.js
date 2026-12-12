@@ -100,3 +100,23 @@ const base = {
         strict_1.default.equal((0, direct_output_1.sonnenDeviceFault)({ dcShutdownReason: null, systemStatus: null }), false);
     });
 });
+(0, node_test_1.describe)("latchPlanMode (Viertelstunde)", () => {
+    const Q = 15 * 60_000;
+    const t0 = Date.UTC(2026, 11, 12, 12, 30); // 13:30 Ortszeit, Viertelstunden-Beginn
+    (0, node_test_1.it)("Halten → Normal mitten in der Viertelstunde wird bis zur nächsten aufgeschoben", () => {
+        const a = (0, direct_output_1.latchPlanMode)(null, t0 + 60_000, { mode: "hold", reasonDe: "Halten." });
+        strict_1.default.equal(a.mode, "hold");
+        const b = (0, direct_output_1.latchPlanMode)(a.latch, t0 + 9 * 60_000, { mode: "normal", reasonDe: "Normal." });
+        strict_1.default.equal(b.mode, "hold");
+        strict_1.default.match(b.reasonDe, /nächsten Viertelstunde \(13:45 Uhr\)/);
+        const c = (0, direct_output_1.latchPlanMode)(b.latch, t0 + Q + 5_000, { mode: "normal", reasonDe: "Normal." });
+        strict_1.default.equal(c.mode, "normal");
+    });
+    (0, node_test_1.it)("Laden beginnt und endet sofort", () => {
+        const a = (0, direct_output_1.latchPlanMode)(null, t0 + 60_000, { mode: "charge", reasonDe: "Laden." });
+        const b = (0, direct_output_1.latchPlanMode)(a.latch, t0 + 2 * 60_000, { mode: "normal", reasonDe: "Ziel erreicht." });
+        strict_1.default.equal(b.mode, "normal");
+        const c = (0, direct_output_1.latchPlanMode)(b.latch, t0 + 3 * 60_000, { mode: "charge", reasonDe: "Laden." });
+        strict_1.default.equal(c.mode, "charge");
+    });
+});

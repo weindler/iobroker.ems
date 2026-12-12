@@ -8,6 +8,7 @@ import {
 	estimateChargeMinutes,
 	evGridChargeNeedsHold,
 	gentleChargeFactor,
+	latchPlanMode,
 	planDirectOutputStep,
 	sonnenDeviceFault,
 	sonnenPrefixFromStateId,
@@ -154,5 +155,26 @@ describe("Hilfsfunktionen", () => {
 		assert.equal(sonnenDeviceFault({ dcShutdownReason: "Critical BMS Alarm", systemStatus: "OnGrid" }), true);
 		assert.equal(sonnenDeviceFault({ dcShutdownReason: null, systemStatus: "OffGrid" }), true);
 		assert.equal(sonnenDeviceFault({ dcShutdownReason: null, systemStatus: null }), false);
+	});
+});
+
+describe("latchPlanMode (Viertelstunde)", () => {
+	const Q = 15 * 60_000;
+	const t0 = Date.UTC(2026, 11, 12, 12, 30); // 13:30 Ortszeit, Viertelstunden-Beginn
+	it("Halten → Normal mitten in der Viertelstunde wird bis zur nächsten aufgeschoben", () => {
+		const a = latchPlanMode(null, t0 + 60_000, { mode: "hold", reasonDe: "Halten." });
+		assert.equal(a.mode, "hold");
+		const b = latchPlanMode(a.latch, t0 + 9 * 60_000, { mode: "normal", reasonDe: "Normal." });
+		assert.equal(b.mode, "hold");
+		assert.match(b.reasonDe, /nächsten Viertelstunde \(13:45 Uhr\)/);
+		const c = latchPlanMode(b.latch, t0 + Q + 5_000, { mode: "normal", reasonDe: "Normal." });
+		assert.equal(c.mode, "normal");
+	});
+	it("Laden beginnt und endet sofort", () => {
+		const a = latchPlanMode(null, t0 + 60_000, { mode: "charge", reasonDe: "Laden." });
+		const b = latchPlanMode(a.latch, t0 + 2 * 60_000, { mode: "normal", reasonDe: "Ziel erreicht." });
+		assert.equal(b.mode, "normal");
+		const c = latchPlanMode(b.latch, t0 + 3 * 60_000, { mode: "charge", reasonDe: "Laden." });
+		assert.equal(c.mode, "charge");
 	});
 });

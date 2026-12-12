@@ -15,7 +15,7 @@
  * Neustart der Sonnen), wird der Sollzustand erneut geschrieben — mit Mindestabstand.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
+exports.PLAN_MODE_SLOT_MS = exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
 exports.gentleChargeFactor = gentleChargeFactor;
 exports.directChargePowerW = directChargePowerW;
 exports.estimateChargeMinutes = estimateChargeMinutes;
@@ -23,6 +23,7 @@ exports.planDirectOutputStep = planDirectOutputStep;
 exports.evGridChargeNeedsHold = evGridChargeNeedsHold;
 exports.sonnenPrefixFromStateId = sonnenPrefixFromStateId;
 exports.sonnenDeviceFault = sonnenDeviceFault;
+exports.latchPlanMode = latchPlanMode;
 /** Mindestabstand zwischen zwei Writes auf denselben Datenpunkt. */
 exports.DIRECT_REWRITE_MIN_MS = 30_000;
 /** Nach dem Wiederverbinden der Sonnen erst kurz abwarten, bis die Werte wieder stimmen. */
@@ -191,4 +192,30 @@ function sonnenDeviceFault(input) {
     if (sys && sys.toLowerCase() !== "ongrid")
         return true;
     return false;
+}
+/** Tibber-Preise wechseln viertelstündlich — Halten/Normal soll höchstens einmal je Viertelstunde wechseln. */
+exports.PLAN_MODE_SLOT_MS = 15 * 60_000;
+/**
+ * Plan-Modus zur Viertelstunde einrasten: Ein Wechsel zwischen „hold“ und „normal“ innerhalb
+ * derselben Viertelstunde wird bis zum nächsten Viertelstunden-Beginn aufgeschoben. Laden
+ * beginnt oder endet sofort (Ziel-SOC, Obergrenze), damit nie überladen wird.
+ */
+function latchPlanMode(prev, nowMs, wanted) {
+    const slot = Math.floor(nowMs / exports.PLAN_MODE_SLOT_MS);
+    const holdNormal = (m) => m === "hold" || m === "normal";
+    if (prev &&
+        prev.slot === slot &&
+        prev.mode !== wanted.mode &&
+        holdNormal(prev.mode) &&
+        holdNormal(wanted.mode)) {
+        const nextMs = (slot + 1) * exports.PLAN_MODE_SLOT_MS;
+        const hm = new Date(nextMs).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+        return {
+            mode: prev.mode,
+            reasonDe: `${prev.reasonDe} Wechsel erst zur nächsten Viertelstunde (${hm} Uhr).`,
+            latch: prev,
+        };
+    }
+    const latch = { slot, mode: wanted.mode, reasonDe: wanted.reasonDe };
+    return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch };
 }

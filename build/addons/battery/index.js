@@ -88,6 +88,8 @@ let lastGridBalanceActionAt = "";
 let gridBalanceLastActionAtSynced = false;
 let gridBalanceOwnsSetpoint = false;
 let gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
+/** Plan-Modus (Halten/Normal) je Viertelstunde eingerastet. */
+let directPlanLatch = null;
 let gbKeepaliveTimer = null;
 const DAILY_PLAN_TRIGGER_IDS = new Set([
     states_2.DAILY_PLAN_STATE_IDS.revision,
@@ -107,6 +109,7 @@ function __resetBatteryRuntimeForTest(now = Date.now()) {
     gridBalanceLastActionAtSynced = false;
     gridBalanceOwnsSetpoint = false;
     gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
+    directPlanLatch = null;
     clearGridBalanceKeepalive();
     (0, daily_plan_1.resetBatteryDailyPlanCache)();
     (0, setpoint_session_1.resetBatterySetpointSession)();
@@ -127,6 +130,7 @@ async function startBatteryModuleRuntime(adapter) {
     gridBalanceLastActionAtSynced = false;
     gridBalanceOwnsSetpoint = false;
     gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
+    directPlanLatch = null;
     clearGridBalanceKeepalive();
     (0, setpoint_session_1.resetBatterySetpointSession)();
     const host = adapter;
@@ -824,8 +828,10 @@ async function controlTickInner(host) {
         if (manual.charge) {
             mode = "charge";
             reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
+            directPlanLatch = null;
         }
         else if (evHold) {
+            directPlanLatch = null;
             mode = "hold";
             reasonDe = "Auto lädt aus dem Netz — Hausbatterie wird gehalten.";
         }
@@ -836,8 +842,12 @@ async function controlTickInner(host) {
                 socPct: soc,
                 currentlyCharging: (0, direct_run_1.directLastMode)() === "charge",
             });
-            mode = d.mode === "charge" ? "charge" : d.mode === "hold" ? "hold" : "normal";
-            reasonDe = d.reasonDe.replace(/ — evcc-Modus „[^“]*“\.?/, ".").replace("evcc und Batterie laufen", "Batterie läuft");
+            const planMode = d.mode === "charge" ? "charge" : d.mode === "hold" ? "hold" : "normal";
+            const planReason = d.reasonDe.replace(/ — evcc-Modus „[^“]*“\.?/, ".").replace("evcc und Batterie laufen", "Batterie läuft");
+            const latched = (0, direct_output_1.latchPlanMode)(directPlanLatch, nowMs, { mode: planMode, reasonDe: planReason });
+            directPlanLatch = latched.latch;
+            mode = latched.mode;
+            reasonDe = latched.reasonDe;
         }
         const ceiling = snapshot.limits.maxSocPct ?? 100;
         if (mode === "charge" && soc != null && soc >= ceiling) {

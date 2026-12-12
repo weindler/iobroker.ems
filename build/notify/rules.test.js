@@ -104,3 +104,27 @@ const at = (hhmmUtc) => Date.parse(`2026-11-15T${hhmmUtc}:00Z`);
         strict_1.default.match(m.message, /Batterie: 39 %/);
     });
 });
+(0, node_test_1.describe)("Anstecken-Tipp", () => {
+    const cfg = {
+        enabled: true, instance: "pushover.0", timezone: "Europe/Berlin", quietEnabled: true, quietFrom: "22:00", quietTo: "07:00",
+        dailyEnabled: false, dailyTime: "07:30", batteryLowEnabled: false, batteryLowPct: 20, carEnabled: false, alertsEnabled: false,
+        carTipEnabled: true, carTipTime: "18:00",
+    };
+    const snap = {
+        pvTodayKwh: null, pvTomorrowKwh: null, batterySocPct: null, priceNowCt: null, batteryPlanDe: "", carConnected: false,
+        carCharging: false, carSocPct: 35, carLimitPct: null, wallboxFaultActive: false, wallboxFaultReasonDe: "", health: "ok",
+        carAdvice: { recommend: true, textDe: "Auto bei 35 % — bitte laden." },
+    };
+    // Sa 12.12.2026 18:30 lokal
+    const t = Date.UTC(2026, 11, 12, 17, 30);
+    (0, node_test_1.it)("einmal am Tag ab 18:00", () => {
+        const r1 = (0, rules_1.evaluateNotifications)(snap, cfg, (0, rules_1.emptyMemory)(), t);
+        strict_1.default.equal(r1.messages.filter((m) => m.kind === "car_tip").length, 1);
+        const r2 = (0, rules_1.evaluateNotifications)(snap, cfg, r1.memory, t + 600_000);
+        strict_1.default.equal(r2.messages.filter((m) => m.kind === "car_tip").length, 0);
+    });
+    (0, node_test_1.it)("nicht vor 18:00 und nicht wenn angesteckt", () => {
+        strict_1.default.equal((0, rules_1.evaluateNotifications)(snap, cfg, (0, rules_1.emptyMemory)(), Date.UTC(2026, 11, 12, 15, 0)).messages.length, 0);
+        strict_1.default.equal((0, rules_1.evaluateNotifications)({ ...snap, carConnected: true }, cfg, (0, rules_1.emptyMemory)(), t).messages.length, 0);
+    });
+});

@@ -254,6 +254,7 @@ body{font-family:system-ui,sans-serif;background:#161b22;color:#e6edf3;padding:4
 		<button type="button" class="ems-view-tab" data-ems-view="stats">Statistik</button>
 	</div>
 	<div id="ems-view-ops" class="ems-view-page on">
+	<div class="ems-plain" id="ems-plain" style="display:none;background:#21262d;border:1px solid #30363d;border-left:3px solid #3fb950;border-radius:6px;padding:8px 10px;margin-bottom:6px;font-size:14px;line-height:1.45"></div>
 	<div class="ems-live" id="ems-now"></div>
 	<div id="ems-tibber-banner-host"></div>
 	<div class="ems-assess" id="ems-assessment" style="display:none"></div>
@@ -555,6 +556,7 @@ var stateIds=[
 	INST+".operator.plan.battery_strategy_de",
 	INST+".operator.plan.wallbox_strategy_de",
 	INST+".operator.product_summary_de",
+	INST+".operator.plain_text_de",
 	INST+".addons.immersion_heater.runtime.decision_source",
 	INST+".addons.immersion_heater.runtime.daily_plan_status",
 	INST+".addons.immersion_heater.runtime.allocated_power_w",
@@ -2670,7 +2672,17 @@ function renderPriceBoard(){
 		+"</div>";
 }
 
+function renderPlain(){
+	var el=document.getElementById("ems-plain");
+	if(!el)return;
+	var t=txt(g("operator.plain_text_de"),"");
+	if(!t||t==="—"){el.style.display="none";return;}
+	el.style.display="block";
+	el.innerHTML='<div class="ems-k" style="margin-bottom:2px">Heute in Klartext</div>'+esc(t);
+}
+
 function renderNow(){
+	renderPlain();
 	renderAlerts();
 	renderLiveStrip();
 	renderLage();

@@ -8,6 +8,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.133] – 2026-12-12
+
+### Neu
+- **Plan in Klartext** (`operator.plain_text_de`): wenige Sätze aus festen Bausteinen und echten Plan-Zahlen — PV heute, Batterie jetzt und zum Tagesende, Netzladen ja/nein mit Menge, Zeit und Ziel, Auto-Hinweis, Trockenlauf-Hinweis. Keine KI, es wird nichts geraten. Steht in der VIS ganz oben auf „Betrieb“ und ersetzt in der Morgen-Nachricht die bisherige Zahlenliste.
+- **Anstecken-Tipp fürs Auto** (`operator.car_advice_json`, Push „EMS · Auto anstecken?“): einmal am Tag ab 18:00 (einstellbar), nur wenn das Auto nicht angesteckt ist. Unter 40 % Ladestand immer, darüber nur, wenn das günstigste 3-Stunden-Fenster mindestens 8 ct/kWh unter dem Durchschnitt liegt (beides einstellbar).
+  - Arbeitstag = Montag bis Freitag ohne Urlaub (Kalender `ical.1.events.N.Urlaub`) und ohne Feiertag (`feiertage.0`). Dann muss das Fenster 30 Minuten vor der Abfahrt (Standard 05:45) enden. An anderen Tagen gilt das günstigste Fenster der nächsten 24 Stunden — die Abfahrt wird nicht geraten.
+  - Einstellungen unter Benachrichtigungen.
+
 ## [0.4.132] – 2026-12-12
 
 ### Neu

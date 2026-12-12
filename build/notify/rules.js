@@ -58,6 +58,10 @@ function inQuietHours(minutes, fromMin, toMin) {
 }
 const de = (n, digits = 1) => n.toFixed(digits).replace(".", ",");
 function buildDailyMessage(s) {
+    if (s.plainTextDe && s.plainTextDe.trim()) {
+        const price = s.priceNowCt !== null ? `\nStrompreis jetzt: ${de(s.priceNowCt)} ct/kWh.` : "";
+        return { kind: "daily", title: "EMS · Tagesausblick", message: `${s.plainTextDe.trim()}${price}`, priority: 0 };
+    }
     const lines = [];
     const pv = [];
     if (s.pvTodayKwh !== null)
@@ -89,6 +93,17 @@ function evaluateNotifications(snap, cfg, memoryIn, nowMs) {
     if (cfg.dailyEnabled && memory.lastDailyDateKey !== clock.dateKey && clock.minutes >= parseHm(cfg.dailyTime, 7 * 60 + 30)) {
         messages.push(buildDailyMessage(snap));
         memory.lastDailyDateKey = clock.dateKey;
+    }
+    // Anstecken-Tipp: einmal täglich ab der gewählten Uhrzeit, nur wenn Laden sinnvoll ist.
+    if (cfg.carTipEnabled !== false &&
+        snap.carAdvice?.recommend === true &&
+        snap.carAdvice.textDe &&
+        snap.carConnected !== true &&
+        (memory.lastCarTipDateKey ?? "") !== clock.dateKey &&
+        clock.minutes >= parseHm(cfg.carTipTime ?? "18:00", 18 * 60) &&
+        !quiet) {
+        messages.push({ kind: "car_tip", title: "EMS · Auto anstecken?", message: snap.carAdvice.textDe, priority: 0 });
+        memory.lastCarTipDateKey = clock.dateKey;
     }
     // Batterie niedrig: einmal melden, erst wieder scharf, wenn die Batterie sich erholt hat.
     if (cfg.batteryLowEnabled && snap.batterySocPct !== null) {

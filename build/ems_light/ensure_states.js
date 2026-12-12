@@ -78,6 +78,8 @@ async function ensureEmsLightStates(host, adapterVersion) {
         jsonState("operator.outlook_72h.json", "Rollender 72-h-Ausblick (JSON)", "{}"),
         strState("operator.outlook_72h_de", "Rollender 72-h-Ausblick (DE)", "72-h-Ausblick noch nicht gebildet."),
         strState("operator.product_summary_de", "Produkt-Tageszusammenfassung (DE, deterministisch)", "Noch kein Unified Day Plan."),
+        strState("operator.plain_text_de", "Plan in Klartext (DE): Batterie, Netzladen, Auto in wenigen Sätzen", ""),
+        jsonState("operator.car_advice_json", "Anstecken-Tipp Auto (JSON)", "{}"),
         strState("operator.plan.battery_strategy_de", "Strategischer Batterieplan (DE)", ""),
         strState("operator.plan.wallbox_strategy_de", "Strategischer Wallboxplan (DE)", ""),
         strState("operator.notification.last_reason_de", "Letzter Notification-Hinweis (DE)", ""),

@@ -120,6 +120,8 @@ const explain_1 = require("../../learning/day_evaluation/explain");
 const notify_1 = require("../../learning/day_evaluation/notify");
 const context_1 = require("../../ai/explanation/context");
 const product_summary_1 = require("../../beta/product_summary");
+const plain_text_1 = require("../plain_text");
+const plain_text_io_1 = require("../plain_text_io");
 const publish_1 = require("../assessment/publish");
 const notification_surface_1 = require("../../beta/notification_surface");
 const execution_effective_1 = require("../../beta/execution_effective");
@@ -127,6 +129,7 @@ const execution_display_1 = require("../../beta/execution_display");
 const strategic_status_1 = require("../../beta/strategic_status");
 const recompute_remainings_1 = require("./recompute_remainings");
 const tree_paths_1 = require("../../tree_paths");
+const execution_mode_1 = require("../../execution_mode");
 const atomic_write_1 = require("../../persistence/atomic_write");
 const path = __importStar(require("node:path"));
 const invalidate_addon_off_1 = require("./invalidate_addon_off");
@@ -364,6 +367,7 @@ function policyStringArray(snapshot, key) {
         return null;
     return entry.value.filter((v) => typeof v === "string");
 }
+let lastPlainTextWarnMs = 0;
 async function runDailyPlanTick(host, forecastPlan) {
     const now = new Date();
     /*
@@ -1295,6 +1299,85 @@ async function runDailyPlanTick(host, forecastPlan) {
                     strategy,
                 });
                 await (0, state_write_1.setStateIfChanged)(host, "operator.product_summary_de", productSummary);
+                try {
+                    const tz = String(host.config?.intent_timezone || "Europe/Berlin");
+                    const carCfg = (0, plain_text_io_1.carAdviceConfigFromAdapter)(host.config);
+                    const [today, tomorrow] = await Promise.all([
+                        (0, plain_text_io_1.readCalendarDay)(host, carCfg, now.getTime(), 0, tz),
+                        (0, plain_text_io_1.readCalendarDay)(host, carCfg, now.getTime(), 1, tz),
+                    ]);
+                    const carSt = (id) => host.getStateAsync(id).then((x) => x?.val).catch(() => null);
+                    const [carSoc, carConn, carChg, batPath, batMode] = await Promise.all([
+                        carSt("addons.wallbox.status.evcc.vehicle_soc_pct"),
+                        carSt("addons.wallbox.status.evcc.connected"),
+                        carSt("addons.wallbox.status.evcc.charging"),
+                        carSt("addons.battery.evcc_out.path"),
+                        carSt((0, tree_paths_1.addonMode)("battery")),
+                    ]);
+                    const advice = (0, plain_text_1.buildCarAdvice)({
+                        nowMs: now.getTime(),
+                        timezone: tz,
+                        carSocPct: (0, state_util_1.asNum)(carSoc),
+                        carConnected: typeof carConn === "boolean" ? carConn : null,
+                        carCharging: typeof carChg === "boolean" ? carChg : null,
+                        slots: reserveSlots
+                            .filter((x) => typeof x.importCt === "number" && Number.isFinite(x.importCt))
+                            .map((x) => ({ startMs: x.startMs, importCt: x.importCt })),
+                        workdayToday: (0, plain_text_1.isWorkday)(today),
+                        workdayTomorrow: (0, plain_text_1.isWorkday)(tomorrow),
+                        departureMin: carCfg.departureMin,
+                        bufferMin: carCfg.bufferMin,
+                        remindBelowPct: carCfg.remindBelowPct,
+                        minSpreadCt: carCfg.minSpreadCt,
+                        windowMin: carCfg.windowMin,
+                    });
+                    await (0, state_write_1.setStateIfChanged)(host, "operator.car_advice_json", JSON.stringify({
+                        at: now.toISOString(),
+                        recommend: advice.recommend,
+                        textDe: advice.textDe,
+                        windowStart: advice.window ? new Date(advice.window.startMs).toISOString() : null,
+                        windowEnd: advice.window ? new Date(advice.window.endMs).toISOString() : null,
+                        windowAvgCt: advice.window ? Math.round(advice.window.avgCt * 10) / 10 : null,
+                        avgCt: advice.avgCt != null ? Math.round(advice.avgCt * 10) / 10 : null,
+                        deadline: advice.deadlineMs != null ? new Date(advice.deadlineMs).toISOString() : null,
+                        workdayToday: (0, plain_text_1.isWorkday)(today),
+                        workdayTomorrow: (0, plain_text_1.isWorkday)(tomorrow),
+                    }));
+                    const expl = (0, explain_1.buildDeterministicDayExplanation)(unifiedPlan, {
+                        batteryStartSocPct: unifiedInputFinal.battery.socPct,
+                    });
+                    const bridgeP = unifiedPlan.batteryPriceBridge;
+                    await (0, state_write_1.setStateIfChanged)(host, "operator.plain_text_de", (0, plain_text_1.buildPlainTextDe)({
+                        nowMs: now.getTime(),
+                        timezone: tz,
+                        batterySocPct: unifiedInputFinal.battery.socPct ?? null,
+                        batteryEndSocPct: expl.heute.batteryEndSocPct ?? null,
+                        pvTodayKwh: expl.heute.pvExpectedKwh ?? null,
+                        gridCharge: bridgeP
+                            ? {
+                                usable: bridgeP.usable,
+                                energyKwh: bridgeP.gridEnergyKwh,
+                                targetSocPct: bridgeP.targetSocPct,
+                                startIso: bridgeP.chargeStartIso,
+                                endIso: bridgeP.chargeEndIso,
+                                reasonDe: bridgeP.reasonDe,
+                            }
+                            : null,
+                        controlPath: String(batPath ?? ""),
+                        executionMode: (0, execution_mode_1.isAddonExecutionOff)(batMode)
+                            ? "off"
+                            : (await (0, execution_mode_1.isLiveWriteAllowed)((id) => host.getStateAsync(id), "battery"))
+                                ? "live"
+                                : "dryrun",
+                        carText: advice.textDe,
+                    }));
+                }
+                catch (e) {
+                    if (Date.now() - lastPlainTextWarnMs > 6 * 3_600_000) {
+                        lastPlainTextWarnMs = Date.now();
+                        host.log?.warn?.(`Klartext-Plan konnte nicht gebildet werden: ${String(e)}`);
+                    }
+                }
                 await (0, state_write_1.setStateIfChanged)(host, "operator.plan.battery_strategy_de", `${strategy.battery.summaryDe}. ${strategy.battery.reasonDe}` +
                     (unifiedPlan.batteryPriceBridge
                         ? ` ${unifiedPlan.batteryPriceBridge.reasonDe}`

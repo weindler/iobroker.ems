@@ -114,6 +114,12 @@ export async function ensureEmsLightStates(host: StateHost, adapterVersion: stri
 			"Noch kein Unified Day Plan.",
 		),
 		strState(
+			"operator.plain_text_de",
+			"Plan in Klartext (DE): Batterie, Netzladen, Auto in wenigen Sätzen",
+			"",
+		),
+		jsonState("operator.car_advice_json", "Anstecken-Tipp Auto (JSON)", "{}"),
+		strState(
 			"operator.plan.battery_strategy_de",
 			"Strategischer Batterieplan (DE)",
 			"",

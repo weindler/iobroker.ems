@@ -40,6 +40,8 @@ function notifyConfigFromAdapter(config) {
         batteryLowPct: num(c.notify_battery_low_pct, 20, 5, 60),
         carEnabled: bool(c.notify_car_enabled, true),
         alertsEnabled: bool(c.notify_alerts_enabled, true),
+        carTipEnabled: bool(c.notify_car_tip_enabled, true),
+        carTipTime: str(c.notify_car_tip_time, "18:00"),
     };
 }
 async function readVal(host, id) {
@@ -53,7 +55,7 @@ async function readVal(host, id) {
 const asNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const asBool = (v) => (typeof v === "boolean" ? v : v === 1 ? true : v === 0 ? false : null);
 async function readNotifySnapshot(host) {
-    const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health] = await Promise.all([
+    const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice] = await Promise.all([
         readVal(host, "learning.pv_bias.expected_today_kwh"),
         readVal(host, "learning.pv_bias.corrected_tomorrow_kwh"),
         readVal(host, "live.battery.soc_pct"),
@@ -67,7 +69,21 @@ async function readNotifySnapshot(host) {
         readVal(host, "addons.wallbox.runtime.fault_active"),
         readVal(host, "addons.wallbox.runtime.reason_de"),
         readVal(host, "system.health"),
+        readVal(host, "operator.plain_text_de"),
+        readVal(host, "operator.car_advice_json"),
     ]);
+    let carAdvice = null;
+    if (typeof advice === "string" && advice.startsWith("{")) {
+        try {
+            const a = JSON.parse(advice);
+            const fresh = typeof a.at === "string" && Date.now() - Date.parse(a.at) < 3 * 3_600_000;
+            if (fresh)
+                carAdvice = { recommend: a.recommend === true, textDe: typeof a.textDe === "string" ? a.textDe : "" };
+        }
+        catch {
+            carAdvice = null;
+        }
+    }
     return {
         pvTodayKwh: asNum(pvToday),
         pvTomorrowKwh: asNum(pvTomorrow),
@@ -82,6 +98,8 @@ async function readNotifySnapshot(host) {
         wallboxFaultActive: asBool(fault) === true,
         wallboxFaultReasonDe: typeof faultReason === "string" ? faultReason : "",
         health: typeof health === "string" ? health : "",
+        plainTextDe: typeof plain === "string" ? plain : "",
+        carAdvice,
     };
 }
 async function loadMemory(host) {
@@ -95,6 +113,7 @@ async function loadMemory(host) {
             batteryLowArmed: p.batteryLowArmed !== false,
             prevCarCharging: typeof p.prevCarCharging === "boolean" ? p.prevCarCharging : null,
             lastAlertAtMs: p.lastAlertAtMs && typeof p.lastAlertAtMs === "object" ? p.lastAlertAtMs : {},
+            lastCarTipDateKey: typeof p.lastCarTipDateKey === "string" ? p.lastCarTipDateKey : "",
         };
     }
     catch {

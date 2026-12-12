@@ -16,6 +16,9 @@ export type NotifyConfig = {
 	batteryLowPct: number;
 	carEnabled: boolean;
 	alertsEnabled: boolean;
+	/** Anstecken-Tipp fürs Auto (einmal täglich ab carTipTime, nur wenn sinnvoll). */
+	carTipEnabled?: boolean;
+	carTipTime?: string;
 };
 
 export type NotifySnapshot = {
@@ -33,6 +36,10 @@ export type NotifySnapshot = {
 	wallboxFaultActive: boolean;
 	wallboxFaultReasonDe: string;
 	health: string;
+	/** Plan in Klartext (operator.plain_text_de). */
+	plainTextDe?: string;
+	/** Anstecken-Tipp (operator.car_advice_json). */
+	carAdvice?: { recommend: boolean; textDe: string } | null;
 };
 
 export type NotifyMemory = {
@@ -40,10 +47,11 @@ export type NotifyMemory = {
 	batteryLowArmed: boolean;
 	prevCarCharging: boolean | null;
 	lastAlertAtMs: Record<string, number>;
+	lastCarTipDateKey?: string;
 };
 
 export type NotifyMessage = {
-	kind: "daily" | "battery_low" | "car_started" | "car_finished" | "alert";
+	kind: "daily" | "battery_low" | "car_started" | "car_finished" | "car_tip" | "alert";
 	title: string;
 	message: string;
 	priority: -1 | 0 | 1;
@@ -99,6 +107,10 @@ export function inQuietHours(minutes: number, fromMin: number, toMin: number): b
 const de = (n: number, digits = 1): string => n.toFixed(digits).replace(".", ",");
 
 export function buildDailyMessage(s: NotifySnapshot): NotifyMessage {
+	if (s.plainTextDe && s.plainTextDe.trim()) {
+		const price = s.priceNowCt !== null ? `\nStrompreis jetzt: ${de(s.priceNowCt)} ct/kWh.` : "";
+		return { kind: "daily", title: "EMS · Tagesausblick", message: `${s.plainTextDe.trim()}${price}`, priority: 0 };
+	}
 	const lines: string[] = [];
 	const pv: string[] = [];
 	if (s.pvTodayKwh !== null) pv.push(`heute ${de(s.pvTodayKwh)} kWh`);
@@ -135,6 +147,20 @@ export function evaluateNotifications(
 	if (cfg.dailyEnabled && memory.lastDailyDateKey !== clock.dateKey && clock.minutes >= parseHm(cfg.dailyTime, 7 * 60 + 30)) {
 		messages.push(buildDailyMessage(snap));
 		memory.lastDailyDateKey = clock.dateKey;
+	}
+
+	// Anstecken-Tipp: einmal täglich ab der gewählten Uhrzeit, nur wenn Laden sinnvoll ist.
+	if (
+		cfg.carTipEnabled !== false &&
+		snap.carAdvice?.recommend === true &&
+		snap.carAdvice.textDe &&
+		snap.carConnected !== true &&
+		(memory.lastCarTipDateKey ?? "") !== clock.dateKey &&
+		clock.minutes >= parseHm(cfg.carTipTime ?? "18:00", 18 * 60) &&
+		!quiet
+	) {
+		messages.push({ kind: "car_tip", title: "EMS · Auto anstecken?", message: snap.carAdvice.textDe, priority: 0 });
+		memory.lastCarTipDateKey = clock.dateKey;
 	}
 
 	// Batterie niedrig: einmal melden, erst wieder scharf, wenn die Batterie sich erholt hat.

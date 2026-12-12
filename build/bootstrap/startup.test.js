@@ -441,9 +441,10 @@ function assertCoreCategories(adapter) {
          * bleiben drei für die Batterie-Preisbrücke benötigte Laufzeit-States erhalten;
          * +4 für die Batterie-Hardwaregrenzen (addons.battery.limits.hardware_*), Obergrenze 792.
          * +3 für manuelles Netzladen (addons.battery.manual: Schalter, Ladeziel, Status), Obergrenze 795.
+         * +2 für Plan in Klartext und Anstecken-Tipp (operator.plain_text_de, operator.car_advice_json), Obergrenze 797.
          * State-Explosionen bleiben sichtbar.
          */
-        strict_1.default.ok(states <= 795, `empty-config states=${states} channels=${channels} areas=${JSON.stringify(byArea)}`);
+        strict_1.default.ok(states <= 797, `empty-config states=${states} channels=${channels} areas=${JSON.stringify(byArea)}`);
         strict_1.default.ok(states >= 250, `unexpectedly small surface states=${states}`);
         strict_1.default.ok(![...adapter.objects.keys()].some((id) => id.includes("addons.measured_consumers")), "empty measured_consumers config must not create consumer/aggregate states");
         strict_1.default.ok(![...adapter.objects.keys()].some((id) => id.includes(".mapping.")), "mapping shadows remain");

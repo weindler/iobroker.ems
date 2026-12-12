@@ -123,6 +123,8 @@ import { buildDeterministicDayExplanation } from "../../learning/day_evaluation/
 import { buildNotificationCandidates, mergeNotificationCandidates } from "../../learning/day_evaluation/notify";
 import { buildAiExplanationContext } from "../../ai/explanation/context";
 import { buildProductSummaryDe } from "../../beta/product_summary";
+import { buildCarAdvice, buildPlainTextDe, isWorkday } from "../plain_text";
+import { carAdviceConfigFromAdapter, readCalendarDay } from "../plain_text_io";
 import { publishOperationalAssessment } from "../assessment/publish";
 import { buildProductNotificationSurface } from "../../beta/notification_surface";
 import { buildEffectiveExecutionSnapshot } from "../../beta/execution_effective";
@@ -130,6 +132,7 @@ import { addonOffSummaryDe, buildAgendaExecutionHints } from "../../beta/executi
 import { buildAddonStrategicPlanSnapshot } from "../../beta/strategic_status";
 import { recomputeDailyPlanSlotRemainings } from "./recompute_remainings";
 import { GLOBAL, addonMode } from "../../tree_paths";
+import { isAddonExecutionOff, isLiveWriteAllowed } from "../../execution_mode";
 import { atomicWriteFile } from "../../persistence/atomic_write";
 import * as path from "node:path";
 import type { ExecutionModeAddonId } from "../../execution_mode";
@@ -396,6 +399,8 @@ function policyStringArray(snapshot: PolicySnapshot | null, key: string): string
 	if (!entry || !Array.isArray(entry.value)) return null;
 	return entry.value.filter((v): v is string => typeof v === "string");
 }
+
+let lastPlainTextWarnMs = 0;
 
 export async function runDailyPlanTick(
 	host: ContributionsReadHost,
@@ -1422,6 +1427,92 @@ export async function runDailyPlanTick(
 					strategy,
 				});
 				await setStateIfChanged(host, "operator.product_summary_de", productSummary);
+				try {
+					const tz = String((host.config as Record<string, unknown> | undefined)?.intent_timezone || "Europe/Berlin");
+					const carCfg = carAdviceConfigFromAdapter(host.config);
+					const [today, tomorrow] = await Promise.all([
+						readCalendarDay(host, carCfg, now.getTime(), 0, tz),
+						readCalendarDay(host, carCfg, now.getTime(), 1, tz),
+					]);
+					const carSt = (id: string) => host.getStateAsync(id).then((x) => x?.val).catch(() => null);
+					const [carSoc, carConn, carChg, batPath, batMode] = await Promise.all([
+						carSt("addons.wallbox.status.evcc.vehicle_soc_pct"),
+						carSt("addons.wallbox.status.evcc.connected"),
+						carSt("addons.wallbox.status.evcc.charging"),
+						carSt("addons.battery.evcc_out.path"),
+						carSt(addonMode("battery")),
+					]);
+					const advice = buildCarAdvice({
+						nowMs: now.getTime(),
+						timezone: tz,
+						carSocPct: asNum(carSoc),
+						carConnected: typeof carConn === "boolean" ? carConn : null,
+						carCharging: typeof carChg === "boolean" ? carChg : null,
+						slots: reserveSlots
+							.filter((x) => typeof x.importCt === "number" && Number.isFinite(x.importCt))
+							.map((x) => ({ startMs: x.startMs, importCt: x.importCt as number })),
+						workdayToday: isWorkday(today),
+						workdayTomorrow: isWorkday(tomorrow),
+						departureMin: carCfg.departureMin,
+						bufferMin: carCfg.bufferMin,
+						remindBelowPct: carCfg.remindBelowPct,
+						minSpreadCt: carCfg.minSpreadCt,
+						windowMin: carCfg.windowMin,
+					});
+					await setStateIfChanged(
+						host,
+						"operator.car_advice_json",
+						JSON.stringify({
+							at: now.toISOString(),
+							recommend: advice.recommend,
+							textDe: advice.textDe,
+							windowStart: advice.window ? new Date(advice.window.startMs).toISOString() : null,
+							windowEnd: advice.window ? new Date(advice.window.endMs).toISOString() : null,
+							windowAvgCt: advice.window ? Math.round(advice.window.avgCt * 10) / 10 : null,
+							avgCt: advice.avgCt != null ? Math.round(advice.avgCt * 10) / 10 : null,
+							deadline: advice.deadlineMs != null ? new Date(advice.deadlineMs).toISOString() : null,
+							workdayToday: isWorkday(today),
+							workdayTomorrow: isWorkday(tomorrow),
+						}),
+					);
+					const expl = buildDeterministicDayExplanation(unifiedPlan, {
+						batteryStartSocPct: unifiedInputFinal.battery.socPct,
+					});
+					const bridgeP = unifiedPlan.batteryPriceBridge;
+					await setStateIfChanged(
+						host,
+						"operator.plain_text_de",
+						buildPlainTextDe({
+							nowMs: now.getTime(),
+							timezone: tz,
+							batterySocPct: unifiedInputFinal.battery.socPct ?? null,
+							batteryEndSocPct: expl.heute.batteryEndSocPct ?? null,
+							pvTodayKwh: expl.heute.pvExpectedKwh ?? null,
+							gridCharge: bridgeP
+								? {
+										usable: bridgeP.usable,
+										energyKwh: bridgeP.gridEnergyKwh,
+										targetSocPct: bridgeP.targetSocPct,
+										startIso: bridgeP.chargeStartIso,
+										endIso: bridgeP.chargeEndIso,
+										reasonDe: bridgeP.reasonDe,
+									}
+								: null,
+							controlPath: String(batPath ?? ""),
+							executionMode: isAddonExecutionOff(batMode)
+								? "off"
+								: (await isLiveWriteAllowed((id) => host.getStateAsync(id) as Promise<ioBroker.State | null | undefined>, "battery"))
+									? "live"
+									: "dryrun",
+							carText: advice.textDe,
+						}),
+					);
+				} catch (e) {
+					if (Date.now() - lastPlainTextWarnMs > 6 * 3_600_000) {
+						lastPlainTextWarnMs = Date.now();
+						host.log?.warn?.(`Klartext-Plan konnte nicht gebildet werden: ${String(e)}`);
+					}
+				}
 				await setStateIfChanged(
 					host,
 					"operator.plan.battery_strategy_de",

@@ -12354,6 +12354,85 @@
 					"lg": 4,
 					"xl": 4
 				},
+				"notify_car_tip_enabled": {
+					"type": "checkbox",
+					"label": "Auto anstecken: Tipp",
+					"help": "Einmal am Tag ab der Uhrzeit unten: Hinweis mit dem günstigsten Ladefenster. Unter der Erinnerungsgrenze immer, darüber nur bei deutlichem Preisvorteil. Kommt nicht, wenn das Auto schon angesteckt ist.",
+					"default": true,
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
+				"notify_car_tip_time": {
+					"type": "text",
+					"label": "Tipp ab Uhrzeit (HH:MM)",
+					"default": "18:00",
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
+				"notify_car_remind_below_pct": {
+					"type": "number",
+					"label": "Immer erinnern unter Ladestand (%)",
+					"min": 0,
+					"max": 100,
+					"default": 40,
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
+				"notify_car_min_spread_ct": {
+					"type": "number",
+					"label": "Sonst nur bei Preisvorteil ab (ct/kWh)",
+					"help": "Wie viel das günstigste Fenster unter dem Durchschnitt bis zur Abfahrt liegen muss.",
+					"min": 0,
+					"max": 100,
+					"default": 8,
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
+				"notify_car_workday_departure": {
+					"type": "text",
+					"label": "Abfahrt an Arbeitstagen (HH:MM)",
+					"help": "Arbeitstag = Montag bis Freitag ohne Urlaub (Kalender) und ohne Feiertag. Das Auto soll 30 Minuten vorher fertig sein. An anderen Tagen gilt das günstigste Fenster der nächsten 24 Stunden.",
+					"default": "05:45",
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
+				"notify_car_calendar_instance": {
+					"type": "text",
+					"label": "Kalender-Instanz (ical)",
+					"help": "Gelesen wird <Instanz>.events.0.today.Urlaub (heute) und <Instanz>.events.1.Urlaub (morgen).",
+					"default": "ical.1",
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
+				"notify_car_holiday_instance": {
+					"type": "text",
+					"label": "Feiertage-Instanz",
+					"help": "Gelesen wird <Instanz>.heute.boolean und <Instanz>.morgen.boolean.",
+					"default": "feiertage.0",
+					"xs": 12,
+					"sm": 6,
+					"md": 4,
+					"lg": 4,
+					"xl": 4
+				},
 				"notify_alerts_enabled": {
 					"type": "checkbox",
 					"label": "Störungen",

@@ -1311,13 +1311,29 @@ async function runDailyPlanTick(host, forecastPlan) {
                         (0, plain_text_io_1.readCalendarDay)(host, carCfg, now.getTime(), 1, tz),
                     ]);
                     const carSt = (id) => host.getStateAsync(id).then((x) => x?.val).catch(() => null);
-                    const [carSoc, carConn, carChg, batPath, batMode] = await Promise.all([
+                    const [carSoc, carConn, carChg, batPath, batMode, outlookRaw, pvActual, batDesired] = await Promise.all([
                         carSt("addons.wallbox.status.evcc.vehicle_soc_pct"),
                         carSt("addons.wallbox.status.evcc.connected"),
                         carSt("addons.wallbox.status.evcc.charging"),
                         carSt("addons.battery.evcc_out.path"),
                         carSt((0, tree_paths_1.addonMode)("battery")),
+                        carSt("operator.outlook_72h.json"),
+                        carSt("learning.pv_bias.actual_today_kwh"),
+                        carSt("addons.battery.evcc_out.desired_mode"),
                     ]);
+                    // PV heute wie in der VIS: bisher erzeugt + noch erwarteter Rest des Tages.
+                    let pvTodayVis = null;
+                    try {
+                        const o = typeof outlookRaw === "string" ? JSON.parse(outlookRaw) : null;
+                        const d0 = o?.days?.[0];
+                        const rest = typeof d0?.expectedPvKwh === "number" ? d0.expectedPvKwh : null;
+                        const act = (0, state_util_1.asNum)(pvActual);
+                        if (rest != null && act != null && d0?.partialDay !== false)
+                            pvTodayVis = Math.round((act + rest) * 10) / 10;
+                    }
+                    catch {
+                        pvTodayVis = null;
+                    }
                     const advice = (0, plain_text_1.buildCarAdvice)({
                         nowMs: now.getTime(),
                         timezone: tz,
@@ -1356,7 +1372,9 @@ async function runDailyPlanTick(host, forecastPlan) {
                         timezone: tz,
                         batterySocPct: unifiedInputFinal.battery.socPct ?? null,
                         batteryEndSocPct: expl.heute.batteryEndSocPct ?? null,
-                        pvTodayKwh: expl.heute.pvExpectedKwh ?? null,
+                        pvTodayKwh: pvTodayVis ?? expl.heute.pvExpectedKwh ?? null,
+                        pvActualKwh: (0, state_util_1.asNum)(pvActual),
+                        holdingNow: batDesired === "hold",
                         gridCharge: bridgeP
                             ? {
                                 usable: bridgeP.usable,
@@ -1365,6 +1383,7 @@ async function runDailyPlanTick(host, forecastPlan) {
                                 startIso: bridgeP.chargeStartIso,
                                 endIso: bridgeP.chargeEndIso,
                                 reasonDe: bridgeP.reasonDe,
+                                holdEndIso: bridgeP.holdEndIso,
                             }
                             : null,
                         controlPath: String(batPath ?? ""),

@@ -86,4 +86,21 @@ function slots(fromMs, hours, price) {
         strict_1.default.match(t, /Netzladen geplant: 2,1 kWh morgen 02:00–03:00 Uhr bis 45 %/);
         strict_1.default.match(t, /Trockenlauf/);
     });
+    (0, node_test_1.it)("Halten mit Ende und PV mit bisher erzeugt", () => {
+        const t = (0, plain_text_1.buildPlainTextDe)({
+            nowMs: NOW,
+            timezone: TZ,
+            batterySocPct: 70,
+            batteryEndSocPct: 48,
+            pvTodayKwh: 2.7,
+            pvActualKwh: 1.5,
+            gridCharge: { usable: true, energyKwh: 0, targetSocPct: null, startIso: null, endIso: null, reasonDe: "", holdEndIso: "2026-12-13T14:30:00Z" },
+            controlPath: "direct",
+            executionMode: "live",
+            carText: "",
+        });
+        strict_1.default.match(t, /2,7 kWh Sonne erwartet, davon 1,5 kWh schon erzeugt/);
+        strict_1.default.match(t, /Kein Netzladen nötig/);
+        strict_1.default.match(t, /bis morgen 15:30 Uhr gehalten/);
+    });
 });

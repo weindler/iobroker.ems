@@ -8,6 +8,15 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.139] – 2026-12-12
+
+### Behoben
+- Sonnen direkt, Halten: Der Backup-Puffer wird jetzt mit dem Ladestand **nach oben nachgezogen**, wenn PV die Batterie beim Halten weiter lädt (nie nach unten). Bisher blieb er wie bei evcc auf dem Startwert stehen, und die tagsüber dazugekommene Energie wäre wieder entladen worden.
+- Klartext: PV heute ist jetzt derselbe Wert wie in der VIS (bisher erzeugt + noch erwarteter Rest mit Tageskorrektur), mit „davon schon erzeugt“. Vorher stand dort die Tagesprognose vom Morgen.
+
+### Neu
+- Klartext nennt das Halten der Batterie: bis wann und warum (Energie für teurere Stunden, Sonnenstrom lädt weiter). „Kein Netzladen nötig“ statt der irreführenden Verlust-Begründung, wenn der Plan gültig ist.
+
 ## [0.4.138] – 2026-12-12
 
 ### Geändert

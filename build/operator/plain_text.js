@@ -149,7 +149,10 @@ function buildPlainTextDe(input) {
     if (input.batteryEndSocPct != null)
         bat.push(`zum Tagesende voraussichtlich ${Math.round(input.batteryEndSocPct)} %`);
     if (input.pvTodayKwh != null) {
-        s.push(`Heute ${de1(input.pvTodayKwh)} kWh Sonne erwartet.`);
+        const act = input.pvActualKwh;
+        s.push(act != null && act > 0.05 && act < input.pvTodayKwh
+            ? `Heute ${de1(input.pvTodayKwh)} kWh Sonne erwartet, davon ${de1(act)} kWh schon erzeugt.`
+            : `Heute ${de1(input.pvTodayKwh)} kWh Sonne erwartet.`);
     }
     if (bat.length)
         s.push(`${bat.join(", ")}.`);
@@ -160,9 +163,19 @@ function buildPlainTextDe(input) {
             const b = g.endIso ? hm(Date.parse(g.endIso), tz) : null;
             s.push(`Netzladen geplant: ${de1(g.energyKwh)} kWh${a && b ? ` ${a}–${b} Uhr` : ""}${g.targetSocPct != null ? ` bis ${Math.round(g.targetSocPct)} %` : ""}, weil der Strom später teurer ist.`);
         }
-        else {
-            s.push("Kein Netzladen geplant — der Preisunterschied gleicht die Verluste nicht aus.");
+        else if (g.usable) {
+            s.push("Kein Netzladen nötig.");
         }
+        else {
+            s.push("Kein Netzladen geplant — der Preisvorteil reicht nach Verlusten und Verschleiß nicht.");
+        }
+    }
+    const holdEnd = g?.usable && g.holdEndIso ? Date.parse(g.holdEndIso) : NaN;
+    if (Number.isFinite(holdEnd) && holdEnd > input.nowMs) {
+        s.push(`Die Batterie wird bis ${dayHm(holdEnd, input.nowMs, tz)} Uhr gehalten: Sie entlädt nicht, damit die Energie für teurere Stunden bleibt. Sonnenstrom lädt weiter.`);
+    }
+    else if (input.holdingNow) {
+        s.push("Die Batterie wird gerade gehalten: Sie entlädt nicht, Sonnenstrom lädt weiter.");
     }
     if (input.carText)
         s.push(input.carText);

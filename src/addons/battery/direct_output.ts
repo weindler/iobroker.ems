@@ -4,8 +4,8 @@
  * - Laden aus dem Netz: erst EM_OperatingMode = Manuell, danach control.charge = Watt.
  *   Der Wert bleibt im Handbetrieb stehen, bis er geändert oder der Modus zurückgestellt wird.
  *   Mit „Schonendes Netzladen“ folgt die Leistung einer Ladekurve nach Ladestand.
- * - Halten: Eigenverbrauch (Modus 2) und Backup-Puffer (EM_USOC) = Ladestand bei Beginn.
- *   Die Batterie entlädt dann nicht, PV-Überschuss lädt weiter.
+ * - Halten: Eigenverbrauch (Modus 2) und Backup-Puffer (EM_USOC) = Ladestand. Steigt der Ladestand
+ *   durch PV, wird der Puffer nachgezogen (nie nach unten) — die Batterie entlädt nicht, PV lädt weiter.
  * - Normal: Eigenverbrauch und Backup-Puffer = Normalwert (10 %).
  *
  * control.charge / control.discharge werden beim Zurückstellen bewusst NICHT auf 0 gesetzt:
@@ -176,8 +176,13 @@ export function planDirectOutputStep(
 
 	// Halte-Puffer beim Eintritt festlegen, beim Verlassen vergessen.
 	if (desired.mode === "hold") {
+		const socBuf = clampBuffer(actual.socPct ?? normalBuffer, normalBuffer);
 		if (next.holdBufferPct == null || state.lastMode !== "hold") {
-			next.holdBufferPct = clampBuffer(actual.socPct ?? normalBuffer, normalBuffer);
+			next.holdBufferPct = socBuf;
+		} else if (actual.socPct != null && socBuf > next.holdBufferPct) {
+			// Puffer nachziehen: lädt PV die Batterie beim Halten weiter, wird auch die neue Energie gehalten.
+			// Nie nach unten — sonst würde das Halten wieder Entladung freigeben.
+			next.holdBufferPct = socBuf;
 		}
 	} else {
 		next.holdBufferPct = null;

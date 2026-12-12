@@ -48,12 +48,15 @@ const base = {
         const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, s2.next, 1000 + direct_output_1.DIRECT_REWRITE_MIN_MS);
         strict_1.default.deepEqual(s3.writes, [{ kind: "operating_mode", value: 1 }]);
     });
-    (0, node_test_1.it)("Halten: Eigenverbrauch und Puffer = Ladestand bei Beginn", () => {
+    (0, node_test_1.it)("Halten: Puffer = Ladestand, wird nach oben nachgezogen, nie nach unten", () => {
         const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 68 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
         strict_1.default.deepEqual(s1.writes, [{ kind: "backup_buffer", value: 68 }]);
-        // Ladestand steigt durch PV — Puffer bleibt beim Startwert.
+        // Ladestand steigt durch PV — Puffer wird nachgezogen.
         const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 72, backupBufferPct: 68 }, cfg, s1.next, 60_000);
-        strict_1.default.deepEqual(s2.writes, []);
+        strict_1.default.deepEqual(s2.writes, [{ kind: "backup_buffer", value: 72 }]);
+        // Ladestand sinkt (z. B. Messrauschen) — Puffer bleibt oben.
+        const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 71, backupBufferPct: 72 }, cfg, s2.next, 120_000);
+        strict_1.default.deepEqual(s3.writes, []);
     });
     (0, node_test_1.it)("Halten aus Handbetrieb: erst zurück auf Eigenverbrauch", () => {
         const s = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, modeValue: 1 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);

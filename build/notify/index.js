@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TELEGRAM_MAX_CHARS = exports.NOTIFY_LAST_MESSAGE = exports.NOTIFY_STATE_JSON = void 0;
+exports.TELEGRAM_MAX_CHARS = exports.PUSHOVER_MAX_CHARS = exports.NOTIFY_LAST_MESSAGE = exports.NOTIFY_STATE_JSON = void 0;
 exports.notifyConfigFromAdapter = notifyConfigFromAdapter;
 exports.readNotifySnapshot = readNotifySnapshot;
 exports.pushPayload = pushPayload;
@@ -56,7 +56,7 @@ async function readVal(host, id) {
 const asNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const asBool = (v) => (typeof v === "boolean" ? v : v === 1 ? true : v === 0 ? false : null);
 async function readNotifySnapshot(host) {
-    const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice] = await Promise.all([
+    const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice, remaining, reportRaw] = await Promise.all([
         readVal(host, "learning.pv_bias.expected_today_kwh"),
         readVal(host, "learning.pv_bias.corrected_tomorrow_kwh"),
         readVal(host, "live.battery.soc_pct"),
@@ -72,14 +72,33 @@ async function readNotifySnapshot(host) {
         readVal(host, "system.health"),
         readVal(host, "operator.plain_text_de"),
         readVal(host, "operator.car_advice_json"),
+        readVal(host, "addons.wallbox.status.evcc.charge_remaining_energy_kwh"),
+        readVal(host, "statistics.report_json"),
     ]);
+    let report = null;
+    if (typeof reportRaw === "string" && reportRaw.startsWith("{")) {
+        try {
+            const r = JSON.parse(reportRaw);
+            report = r && typeof r.yesterdayKey === "string" && r.ev && r.home ? r : null;
+        }
+        catch {
+            report = null;
+        }
+    }
     let carAdvice = null;
     if (typeof advice === "string" && advice.startsWith("{")) {
         try {
             const a = JSON.parse(advice);
             const fresh = typeof a.at === "string" && Date.now() - Date.parse(a.at) < 3 * 3_600_000;
-            if (fresh)
-                carAdvice = { recommend: a.recommend === true, textDe: typeof a.textDe === "string" ? a.textDe : "" };
+            if (fresh) {
+                carAdvice = {
+                    recommend: a.recommend === true,
+                    textDe: typeof a.textDe === "string" ? a.textDe : "",
+                    windowStartIso: typeof a.windowStart === "string" ? a.windowStart : null,
+                    windowEndIso: typeof a.windowEnd === "string" ? a.windowEnd : null,
+                    windowAvgCt: typeof a.windowAvgCt === "number" ? a.windowAvgCt : null,
+                };
+            }
         }
         catch {
             carAdvice = null;
@@ -101,6 +120,8 @@ async function readNotifySnapshot(host) {
         health: typeof health === "string" ? health : "",
         plainTextDe: typeof plain === "string" ? plain : "",
         carAdvice,
+        carRemainingKwh: asNum(remaining),
+        report,
     };
 }
 async function loadMemory(host) {
@@ -124,6 +145,8 @@ async function loadMemory(host) {
 function escapeHtml(s) {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+/** Pushover erlaubt 1024 Zeichen je Nachricht. */
+exports.PUSHOVER_MAX_CHARS = 1024;
 /** Telegram erlaubt 4096 Zeichen je Nachricht. */
 exports.TELEGRAM_MAX_CHARS = 4096;
 /** Nachricht im Format der Ziel-Instanz: Telegram erwartet `text`, Pushover `message`/`title`. */
@@ -134,7 +157,8 @@ function pushPayload(instance, m) {
             text = `${text.slice(0, exports.TELEGRAM_MAX_CHARS - 1)}…`;
         return { text, parse_mode: "HTML", disable_notification: m.priority < 0 };
     }
-    return { message: m.message, title: m.title, priority: m.priority };
+    const message = m.message.length > exports.PUSHOVER_MAX_CHARS ? `${m.message.slice(0, exports.PUSHOVER_MAX_CHARS - 1)}…` : m.message;
+    return { message, title: m.title, priority: m.priority };
 }
 async function sendPush(host, instance, m) {
     if (!host.sendTo)

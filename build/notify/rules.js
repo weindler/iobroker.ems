@@ -9,6 +9,8 @@ exports.emptyMemory = emptyMemory;
 exports.parseHm = parseHm;
 exports.localClock = localClock;
 exports.inQuietHours = inQuietHours;
+exports.buildCarNeedDe = buildCarNeedDe;
+exports.buildReportDe = buildReportDe;
 exports.buildDailyMessage = buildDailyMessage;
 exports.evaluateNotifications = evaluateNotifications;
 exports.ALERT_MIN_SPACING_MS = 6 * 3_600_000;
@@ -57,28 +59,92 @@ function inQuietHours(minutes, fromMin, toMin) {
     return minutes >= fromMin || minutes < toMin;
 }
 const de = (n, digits = 1) => n.toFixed(digits).replace(".", ",");
+const eur = (n) => `${n.toFixed(2).replace(".", ",")} €`;
+function hmLocal(iso, tz) {
+    return new Date(iso).toLocaleTimeString("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+}
+/** Auto: was bis zum evcc-Ladelimit fehlt, Kosten im günstigsten Fenster, bis wann anstecken. */
+function buildCarNeedDe(s) {
+    const need = s.carRemainingKwh;
+    if (need == null || !(need > 0.1) || s.carSocPct == null)
+        return "";
+    const tz = s.timezone || "Europe/Berlin";
+    const lim = s.carLimitPct != null ? ` bis ${Math.round(s.carLimitPct)} % (evcc-Limit)` : "";
+    const parts = [`Auto${lim}: noch ${de(need)} kWh.`];
+    const a = s.carAdvice;
+    if (a?.windowAvgCt != null)
+        parts.push(`Im günstigsten Fenster (Ø ${de(a.windowAvgCt)} ct) ca. ${eur((need * a.windowAvgCt) / 100)}.`);
+    if (s.carConnected === false && a?.windowStartIso)
+        parts.push(`Bitte bis ${hmLocal(a.windowStartIso, tz)} Uhr anstecken.`);
+    return parts.join(" ");
+}
+function dayLabel(dateKey) {
+    const d = new Date(`${dateKey}T12:00:00.000Z`);
+    return d.toLocaleDateString("de-DE", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
+}
+function evLine(label, p) {
+    if (!(p.kwh > 0))
+        return `${label}: keine Ladung`;
+    const cost = p.costEur != null ? ` · ${eur(p.costEur)}` : "";
+    const avg = p.avgCt != null ? ` · Ø ${de(p.avgCt)} ct` : "";
+    const pv = p.pvKwh > 0.05 ? ` (davon PV ${de(p.pvKwh)} kWh)` : "";
+    return `${label}: ${de(p.kwh)} kWh${cost}${avg}${pv}`;
+}
+/** Statistik-Teil: Haus gestern und Autoladung gestern/Woche/Monat/Jahr. */
+function buildReportDe(r) {
+    const h = r.home;
+    const out = [`Gestern (${dayLabel(r.yesterdayKey)})`];
+    const kwhEur = (kwh, e) => `${de(kwh ?? 0)} kWh${e != null ? ` · ${eur(e)}` : ""}`;
+    if (h.pvKwh != null)
+        out.push(`PV vom Dach: ${de(h.pvKwh)} kWh`);
+    if (h.houseKwh != null)
+        out.push(`Hausverbrauch: ${de(h.houseKwh)} kWh`);
+    if (h.gridImportKwh != null)
+        out.push(`Netzbezug: ${kwhEur(h.gridImportKwh, h.gridImportEur)}`);
+    if (h.gridExportKwh != null)
+        out.push(`Einspeisung: ${kwhEur(h.gridExportKwh, h.feedInEur)}`);
+    const pct = [];
+    if (h.selfConsumptionPct != null)
+        pct.push(`Eigenverbrauch ${Math.round(h.selfConsumptionPct)} %`);
+    if (h.autonomyPct != null)
+        pct.push(`Autarkie ${Math.round(h.autonomyPct)} %`);
+    if (pct.length)
+        out.push(pct.join(" · "));
+    const monthName = new Date(`${r.ev.month.fromKey}T12:00:00.000Z`).toLocaleDateString("de-DE", { timeZone: "UTC", month: "long" });
+    out.push("", "Autoladung", evLine("Gestern", r.ev.yesterday), evLine(`Woche ab ${dayLabel(r.ev.week.fromKey)}`, r.ev.week), evLine(`Monat ${monthName}`, r.ev.month), evLine(`Jahr ${r.ev.year.fromKey.slice(0, 4)}`, r.ev.year));
+    return out.join("\n");
+}
 function buildDailyMessage(s) {
+    const sections = [];
     if (s.plainTextDe && s.plainTextDe.trim()) {
         const price = s.priceNowCt !== null ? `\nStrompreis jetzt: ${de(s.priceNowCt)} ct/kWh.` : "";
-        return { kind: "daily", title: "EMS · Tagesausblick", message: `${s.plainTextDe.trim()}${price}`, priority: 0 };
+        sections.push(`${s.plainTextDe.trim()}${price}`);
     }
-    const lines = [];
-    const pv = [];
-    if (s.pvTodayKwh !== null)
-        pv.push(`heute ${de(s.pvTodayKwh)} kWh`);
-    if (s.pvTomorrowKwh !== null)
-        pv.push(`morgen ${de(s.pvTomorrowKwh)} kWh`);
-    lines.push(pv.length ? `Sonne: ${pv.join(", ")} erwartet.` : "Sonne: noch keine Prognose.");
-    if (s.batterySocPct !== null)
-        lines.push(`Batterie: ${Math.round(s.batterySocPct)} %.`);
-    if (s.priceNowCt !== null)
-        lines.push(`Strompreis jetzt: ${de(s.priceNowCt)} ct/kWh.`);
-    if (s.carConnected) {
-        const soc = s.carSocPct !== null ? `${Math.round(s.carSocPct)} %` : "Stand unbekannt";
-        const lim = s.carLimitPct !== null ? `, Ziel ${Math.round(s.carLimitPct)} %` : "";
-        lines.push(`Auto: angesteckt, ${soc}${lim}.`);
+    else {
+        const lines = [];
+        const pv = [];
+        if (s.pvTodayKwh !== null)
+            pv.push(`heute ${de(s.pvTodayKwh)} kWh`);
+        if (s.pvTomorrowKwh !== null)
+            pv.push(`morgen ${de(s.pvTomorrowKwh)} kWh`);
+        lines.push(pv.length ? `Sonne: ${pv.join(", ")} erwartet.` : "Sonne: noch keine Prognose.");
+        if (s.batterySocPct !== null)
+            lines.push(`Batterie: ${Math.round(s.batterySocPct)} %.`);
+        if (s.priceNowCt !== null)
+            lines.push(`Strompreis jetzt: ${de(s.priceNowCt)} ct/kWh.`);
+        if (s.carConnected) {
+            const soc = s.carSocPct !== null ? `${Math.round(s.carSocPct)} %` : "Stand unbekannt";
+            const lim = s.carLimitPct !== null ? `, Ziel ${Math.round(s.carLimitPct)} %` : "";
+            lines.push(`Auto: angesteckt, ${soc}${lim}.`);
+        }
+        sections.push(lines.join("\n"));
     }
-    return { kind: "daily", title: "EMS · Tagesausblick", message: lines.join("\n"), priority: 0 };
+    const car = buildCarNeedDe(s);
+    if (car)
+        sections.push(car);
+    if (s.report)
+        sections.push(buildReportDe(s.report));
+    return { kind: "daily", title: "EMS · Tagesbericht", message: sections.join("\n\n"), priority: 0 };
 }
 function evaluateNotifications(snap, cfg, memoryIn, nowMs) {
     const memory = { ...memoryIn, lastAlertAtMs: { ...memoryIn.lastAlertAtMs } };
@@ -91,7 +157,7 @@ function evaluateNotifications(snap, cfg, memoryIn, nowMs) {
     const quiet = cfg.quietEnabled && inQuietHours(clock.minutes, parseHm(cfg.quietFrom, 22 * 60), parseHm(cfg.quietTo, 7 * 60));
     // Tagesausblick: genau einmal pro Tag, nach der gewählten Uhrzeit. Die Uhrzeit ist eine bewusste Wahl und gilt auch in Ruhezeiten.
     if (cfg.dailyEnabled && memory.lastDailyDateKey !== clock.dateKey && clock.minutes >= parseHm(cfg.dailyTime, 7 * 60 + 30)) {
-        messages.push(buildDailyMessage(snap));
+        messages.push(buildDailyMessage({ ...snap, timezone: snap.timezone ?? cfg.timezone }));
         memory.lastDailyDateKey = clock.dateKey;
     }
     // Anstecken-Tipp: einmal täglich ab der gewählten Uhrzeit, nur wenn Laden sinnvoll ist.

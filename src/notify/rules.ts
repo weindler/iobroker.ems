@@ -3,6 +3,8 @@
  * Versand und State-Zugriff liegen in index.ts.
  */
 
+import type { ReportEvPeriod, StatisticsReport } from "../statistics/report";
+
 export type NotifyConfig = {
 	enabled: boolean;
 	instance: string;
@@ -39,7 +41,18 @@ export type NotifySnapshot = {
 	/** Plan in Klartext (operator.plain_text_de). */
 	plainTextDe?: string;
 	/** Anstecken-Tipp (operator.car_advice_json). */
-	carAdvice?: { recommend: boolean; textDe: string } | null;
+	carAdvice?: {
+		recommend: boolean;
+		textDe: string;
+		windowStartIso?: string | null;
+		windowEndIso?: string | null;
+		windowAvgCt?: number | null;
+	} | null;
+	/** evcc: Energie bis zum eingestellten Ladelimit. */
+	carRemainingKwh?: number | null;
+	/** Statistik-Tagesbericht (statistics.report_json). */
+	report?: StatisticsReport | null;
+	timezone?: string;
 };
 
 export type NotifyMemory = {
@@ -106,24 +119,88 @@ export function inQuietHours(minutes: number, fromMin: number, toMin: number): b
 
 const de = (n: number, digits = 1): string => n.toFixed(digits).replace(".", ",");
 
+const eur = (n: number): string => `${n.toFixed(2).replace(".", ",")} €`;
+
+function hmLocal(iso: string, tz: string): string {
+	return new Date(iso).toLocaleTimeString("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+}
+
+/** Auto: was bis zum evcc-Ladelimit fehlt, Kosten im günstigsten Fenster, bis wann anstecken. */
+export function buildCarNeedDe(s: NotifySnapshot): string {
+	const need = s.carRemainingKwh;
+	if (need == null || !(need > 0.1) || s.carSocPct == null) return "";
+	const tz = s.timezone || "Europe/Berlin";
+	const lim = s.carLimitPct != null ? ` bis ${Math.round(s.carLimitPct)} % (evcc-Limit)` : "";
+	const parts = [`Auto${lim}: noch ${de(need)} kWh.`];
+	const a = s.carAdvice;
+	if (a?.windowAvgCt != null) parts.push(`Im günstigsten Fenster (Ø ${de(a.windowAvgCt)} ct) ca. ${eur((need * a.windowAvgCt) / 100)}.`);
+	if (s.carConnected === false && a?.windowStartIso) parts.push(`Bitte bis ${hmLocal(a.windowStartIso, tz)} Uhr anstecken.`);
+	return parts.join(" ");
+}
+
+function dayLabel(dateKey: string): string {
+	const d = new Date(`${dateKey}T12:00:00.000Z`);
+	return d.toLocaleDateString("de-DE", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
+}
+
+function evLine(label: string, p: ReportEvPeriod): string {
+	if (!(p.kwh > 0)) return `${label}: keine Ladung`;
+	const cost = p.costEur != null ? ` · ${eur(p.costEur)}` : "";
+	const avg = p.avgCt != null ? ` · Ø ${de(p.avgCt)} ct` : "";
+	const pv = p.pvKwh > 0.05 ? ` (davon PV ${de(p.pvKwh)} kWh)` : "";
+	return `${label}: ${de(p.kwh)} kWh${cost}${avg}${pv}`;
+}
+
+/** Statistik-Teil: Haus gestern und Autoladung gestern/Woche/Monat/Jahr. */
+export function buildReportDe(r: StatisticsReport): string {
+	const h = r.home;
+	const out: string[] = [`Gestern (${dayLabel(r.yesterdayKey)})`];
+	const kwhEur = (kwh: number | null, e: number | null): string =>
+		`${de(kwh ?? 0)} kWh${e != null ? ` · ${eur(e)}` : ""}`;
+	if (h.pvKwh != null) out.push(`PV vom Dach: ${de(h.pvKwh)} kWh`);
+	if (h.houseKwh != null) out.push(`Hausverbrauch: ${de(h.houseKwh)} kWh`);
+	if (h.gridImportKwh != null) out.push(`Netzbezug: ${kwhEur(h.gridImportKwh, h.gridImportEur)}`);
+	if (h.gridExportKwh != null) out.push(`Einspeisung: ${kwhEur(h.gridExportKwh, h.feedInEur)}`);
+	const pct: string[] = [];
+	if (h.selfConsumptionPct != null) pct.push(`Eigenverbrauch ${Math.round(h.selfConsumptionPct)} %`);
+	if (h.autonomyPct != null) pct.push(`Autarkie ${Math.round(h.autonomyPct)} %`);
+	if (pct.length) out.push(pct.join(" · "));
+	const monthName = new Date(`${r.ev.month.fromKey}T12:00:00.000Z`).toLocaleDateString("de-DE", { timeZone: "UTC", month: "long" });
+	out.push(
+		"",
+		"Autoladung",
+		evLine("Gestern", r.ev.yesterday),
+		evLine(`Woche ab ${dayLabel(r.ev.week.fromKey)}`, r.ev.week),
+		evLine(`Monat ${monthName}`, r.ev.month),
+		evLine(`Jahr ${r.ev.year.fromKey.slice(0, 4)}`, r.ev.year),
+	);
+	return out.join("\n");
+}
+
 export function buildDailyMessage(s: NotifySnapshot): NotifyMessage {
+	const sections: string[] = [];
 	if (s.plainTextDe && s.plainTextDe.trim()) {
 		const price = s.priceNowCt !== null ? `\nStrompreis jetzt: ${de(s.priceNowCt)} ct/kWh.` : "";
-		return { kind: "daily", title: "EMS · Tagesausblick", message: `${s.plainTextDe.trim()}${price}`, priority: 0 };
+		sections.push(`${s.plainTextDe.trim()}${price}`);
+	} else {
+		const lines: string[] = [];
+		const pv: string[] = [];
+		if (s.pvTodayKwh !== null) pv.push(`heute ${de(s.pvTodayKwh)} kWh`);
+		if (s.pvTomorrowKwh !== null) pv.push(`morgen ${de(s.pvTomorrowKwh)} kWh`);
+		lines.push(pv.length ? `Sonne: ${pv.join(", ")} erwartet.` : "Sonne: noch keine Prognose.");
+		if (s.batterySocPct !== null) lines.push(`Batterie: ${Math.round(s.batterySocPct)} %.`);
+		if (s.priceNowCt !== null) lines.push(`Strompreis jetzt: ${de(s.priceNowCt)} ct/kWh.`);
+		if (s.carConnected) {
+			const soc = s.carSocPct !== null ? `${Math.round(s.carSocPct)} %` : "Stand unbekannt";
+			const lim = s.carLimitPct !== null ? `, Ziel ${Math.round(s.carLimitPct)} %` : "";
+			lines.push(`Auto: angesteckt, ${soc}${lim}.`);
+		}
+		sections.push(lines.join("\n"));
 	}
-	const lines: string[] = [];
-	const pv: string[] = [];
-	if (s.pvTodayKwh !== null) pv.push(`heute ${de(s.pvTodayKwh)} kWh`);
-	if (s.pvTomorrowKwh !== null) pv.push(`morgen ${de(s.pvTomorrowKwh)} kWh`);
-	lines.push(pv.length ? `Sonne: ${pv.join(", ")} erwartet.` : "Sonne: noch keine Prognose.");
-	if (s.batterySocPct !== null) lines.push(`Batterie: ${Math.round(s.batterySocPct)} %.`);
-	if (s.priceNowCt !== null) lines.push(`Strompreis jetzt: ${de(s.priceNowCt)} ct/kWh.`);
-	if (s.carConnected) {
-		const soc = s.carSocPct !== null ? `${Math.round(s.carSocPct)} %` : "Stand unbekannt";
-		const lim = s.carLimitPct !== null ? `, Ziel ${Math.round(s.carLimitPct)} %` : "";
-		lines.push(`Auto: angesteckt, ${soc}${lim}.`);
-	}
-	return { kind: "daily", title: "EMS · Tagesausblick", message: lines.join("\n"), priority: 0 };
+	const car = buildCarNeedDe(s);
+	if (car) sections.push(car);
+	if (s.report) sections.push(buildReportDe(s.report));
+	return { kind: "daily", title: "EMS · Tagesbericht", message: sections.join("\n\n"), priority: 0 };
 }
 
 export type EvaluateResult = { messages: NotifyMessage[]; memory: NotifyMemory };
@@ -145,7 +222,7 @@ export function evaluateNotifications(
 
 	// Tagesausblick: genau einmal pro Tag, nach der gewählten Uhrzeit. Die Uhrzeit ist eine bewusste Wahl und gilt auch in Ruhezeiten.
 	if (cfg.dailyEnabled && memory.lastDailyDateKey !== clock.dateKey && clock.minutes >= parseHm(cfg.dailyTime, 7 * 60 + 30)) {
-		messages.push(buildDailyMessage(snap));
+		messages.push(buildDailyMessage({ ...snap, timezone: snap.timezone ?? cfg.timezone }));
 		memory.lastDailyDateKey = clock.dateKey;
 	}
 

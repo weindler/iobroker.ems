@@ -1,3 +1,4 @@
+import type { StatisticsReport } from "../statistics/report";
 import {
 	emptyMemory,
 	evaluateNotifications,
@@ -64,7 +65,7 @@ const asNum = (v: unknown): number | null => (typeof v === "number" && Number.is
 const asBool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : v === 1 ? true : v === 0 ? false : null);
 
 export async function readNotifySnapshot(host: NotifyHost): Promise<NotifySnapshot> {
-	const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice] = await Promise.all([
+	const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice, remaining, reportRaw] = await Promise.all([
 		readVal(host, "learning.pv_bias.expected_today_kwh"),
 		readVal(host, "learning.pv_bias.corrected_tomorrow_kwh"),
 		readVal(host, "live.battery.soc_pct"),
@@ -80,13 +81,35 @@ export async function readNotifySnapshot(host: NotifyHost): Promise<NotifySnapsh
 		readVal(host, "system.health"),
 		readVal(host, "operator.plain_text_de"),
 		readVal(host, "operator.car_advice_json"),
+		readVal(host, "addons.wallbox.status.evcc.charge_remaining_energy_kwh"),
+		readVal(host, "statistics.report_json"),
 	]);
-	let carAdvice: { recommend: boolean; textDe: string } | null = null;
+	let report: StatisticsReport | null = null;
+	if (typeof reportRaw === "string" && reportRaw.startsWith("{")) {
+		try {
+			const r = JSON.parse(reportRaw) as StatisticsReport;
+			report = r && typeof r.yesterdayKey === "string" && r.ev && r.home ? r : null;
+		} catch {
+			report = null;
+		}
+	}
+	let carAdvice: NotifySnapshot["carAdvice"] = null;
 	if (typeof advice === "string" && advice.startsWith("{")) {
 		try {
-			const a = JSON.parse(advice) as { recommend?: unknown; textDe?: unknown; at?: unknown };
+			const a = JSON.parse(advice) as {
+				recommend?: unknown; textDe?: unknown; at?: unknown;
+				windowStart?: unknown; windowEnd?: unknown; windowAvgCt?: unknown;
+			};
 			const fresh = typeof a.at === "string" && Date.now() - Date.parse(a.at) < 3 * 3_600_000;
-			if (fresh) carAdvice = { recommend: a.recommend === true, textDe: typeof a.textDe === "string" ? a.textDe : "" };
+			if (fresh) {
+				carAdvice = {
+					recommend: a.recommend === true,
+					textDe: typeof a.textDe === "string" ? a.textDe : "",
+					windowStartIso: typeof a.windowStart === "string" ? a.windowStart : null,
+					windowEndIso: typeof a.windowEnd === "string" ? a.windowEnd : null,
+					windowAvgCt: typeof a.windowAvgCt === "number" ? a.windowAvgCt : null,
+				};
+			}
 		} catch {
 			carAdvice = null;
 		}
@@ -107,6 +130,8 @@ export async function readNotifySnapshot(host: NotifyHost): Promise<NotifySnapsh
 		health: typeof health === "string" ? health : "",
 		plainTextDe: typeof plain === "string" ? plain : "",
 		carAdvice,
+		carRemainingKwh: asNum(remaining),
+		report,
 	};
 }
 
@@ -131,6 +156,8 @@ function escapeHtml(s: string): string {
 	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** Pushover erlaubt 1024 Zeichen je Nachricht. */
+export const PUSHOVER_MAX_CHARS = 1024;
 /** Telegram erlaubt 4096 Zeichen je Nachricht. */
 export const TELEGRAM_MAX_CHARS = 4096;
 
@@ -141,7 +168,8 @@ export function pushPayload(instance: string, m: Pick<NotifyMessage, "title" | "
 		if (text.length > TELEGRAM_MAX_CHARS) text = `${text.slice(0, TELEGRAM_MAX_CHARS - 1)}…`;
 		return { text, parse_mode: "HTML", disable_notification: m.priority < 0 };
 	}
-	return { message: m.message, title: m.title, priority: m.priority };
+	const message = m.message.length > PUSHOVER_MAX_CHARS ? `${m.message.slice(0, PUSHOVER_MAX_CHARS - 1)}…` : m.message;
+	return { message, title: m.title, priority: m.priority };
 }
 
 export async function sendPush(host: NotifyHost, instance: string, m: Pick<NotifyMessage, "title" | "message" | "priority">): Promise<void> {

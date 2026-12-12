@@ -1,4 +1,5 @@
 import { asBool, asNum } from "../ems_light/state_util";
+import { buildStatisticsReport } from "./report";
 import { statisticsConfigFromAdapter, type StatisticsAdminConfig } from "./config";
 import {
 	fetchCompareTariff,
@@ -1308,6 +1309,7 @@ async function tickStatisticsSerialized(host: StatisticsHost, now: Date): Promis
 			.filter(Boolean)
 			.join(" ");
 	await setIfChanged(host, STATISTICS_STATES.reasonDe, reason);
+	await setIfChanged(host, STATISTICS_STATES.reportJson, JSON.stringify(buildStatisticsReport(persist.days, dateKey)));
 
 	await flushPersist(host);
 }

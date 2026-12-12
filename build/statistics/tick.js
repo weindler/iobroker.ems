@@ -6,6 +6,7 @@ exports.__resetStatisticsForTest = __resetStatisticsForTest;
 exports.isStatisticsRelatedState = isStatisticsRelatedState;
 exports.handleStatisticsStateChange = handleStatisticsStateChange;
 const state_util_1 = require("../ems_light/state_util");
+const report_1 = require("./report");
 const config_1 = require("./config");
 const compare_tariff_auto_1 = require("./compare_tariff_auto");
 const compare_tariff_history_1 = require("./compare_tariff_history");
@@ -1084,6 +1085,7 @@ async function tickStatisticsSerialized(host, now) {
         .filter(Boolean)
         .join(" ");
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.reasonDe, reason);
+    await setIfChanged(host, ensure_states_2.STATISTICS_STATES.reportJson, JSON.stringify((0, report_1.buildStatisticsReport)(persist.days, dateKey)));
     await flushPersist(host);
 }
 function __resetStatisticsForTest() {

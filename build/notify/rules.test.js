@@ -5,6 +5,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = require("node:test");
+const report_1 = require("../statistics/report");
+const persist_1 = require("../statistics/persist");
 const rules_1 = require("./rules");
 const cfg = {
     enabled: true,
@@ -126,5 +128,37 @@ const at = (hhmmUtc) => Date.parse(`2026-11-15T${hhmmUtc}:00Z`);
     (0, node_test_1.it)("nicht vor 18:00 und nicht wenn angesteckt", () => {
         strict_1.default.equal((0, rules_1.evaluateNotifications)(snap, cfg, (0, rules_1.emptyMemory)(), Date.UTC(2026, 11, 12, 15, 0)).messages.length, 0);
         strict_1.default.equal((0, rules_1.evaluateNotifications)({ ...snap, carConnected: true }, cfg, (0, rules_1.emptyMemory)(), t).messages.length, 0);
+    });
+});
+(0, node_test_1.describe)("Tagesbericht mit Auto und Statistik", () => {
+    (0, node_test_1.it)("enthält Klartext, Auto-Bedarf und Statistik", () => {
+        const d = (0, persist_1.emptyDayRecord)("2026-12-12");
+        d.mobility.homeGridKwh = 12;
+        d.mobility.homePvKwh = 0;
+        d.mobility.provisionalCostEur = 3.6;
+        d.home.gridImportKwh = 18;
+        d.home.dynamicCostEur = 6.3;
+        d.home.gridExportKwh = 0.4;
+        const report = (0, report_1.buildStatisticsReport)({ "2026-12-12": d }, "2026-12-13");
+        const m = (0, rules_1.buildDailyMessage)({
+            pvTodayKwh: 2, pvTomorrowKwh: 3, batterySocPct: 50, priceNowCt: 30.5, batteryPlanDe: "",
+            carConnected: false, carCharging: false, carSocPct: 48, carLimitPct: 80,
+            wallboxFaultActive: false, wallboxFaultReasonDe: "", health: "ok",
+            plainTextDe: "Heute 2 kWh Sonne erwartet.",
+            carRemainingKwh: 18.5,
+            carAdvice: { recommend: true, textDe: "", windowStartIso: "2026-12-13T02:45:00.000Z", windowEndIso: "2026-12-13T05:45:00.000Z", windowAvgCt: 28.2 },
+            report,
+            timezone: "Europe/Berlin",
+        });
+        strict_1.default.equal(m.title, "EMS · Tagesbericht");
+        strict_1.default.match(m.message, /Heute 2 kWh Sonne erwartet/);
+        strict_1.default.match(m.message, /Auto bis 80 % \(evcc-Limit\): noch 18,5 kWh/);
+        strict_1.default.match(m.message, /ca\. 5,22 €/);
+        strict_1.default.match(m.message, /Bitte bis 03:45 Uhr anstecken/);
+        strict_1.default.match(m.message, /Netzbezug: 18,0 kWh · 6,30 €/);
+        strict_1.default.match(m.message, /Gestern: 12,0 kWh · 3,60 € · Ø 30,0 ct/);
+        strict_1.default.match(m.message, /Monat Dezember: 12,0 kWh/);
+        strict_1.default.match(m.message, /Jahr 2026/);
+        strict_1.default.ok(m.message.length < 4096);
     });
 });

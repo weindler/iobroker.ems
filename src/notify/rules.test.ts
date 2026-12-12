@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { buildStatisticsReport } from "../statistics/report";
+import { emptyDayRecord } from "../statistics/persist";
 import {
 	buildDailyMessage,
 	emptyMemory,
@@ -133,5 +135,38 @@ describe("Anstecken-Tipp", () => {
 	it("nicht vor 18:00 und nicht wenn angesteckt", () => {
 		assert.equal(evaluateNotifications(snap, cfg, emptyMemory(), Date.UTC(2026, 11, 12, 15, 0)).messages.length, 0);
 		assert.equal(evaluateNotifications({ ...snap, carConnected: true }, cfg, emptyMemory(), t).messages.length, 0);
+	});
+});
+
+describe("Tagesbericht mit Auto und Statistik", () => {
+	it("enthält Klartext, Auto-Bedarf und Statistik", () => {
+		const d = emptyDayRecord("2026-12-12");
+		d.mobility.homeGridKwh = 12;
+		d.mobility.homePvKwh = 0;
+		d.mobility.provisionalCostEur = 3.6;
+		d.home.gridImportKwh = 18;
+		d.home.dynamicCostEur = 6.3;
+		d.home.gridExportKwh = 0.4;
+		const report = buildStatisticsReport({ "2026-12-12": d }, "2026-12-13");
+		const m = buildDailyMessage({
+			pvTodayKwh: 2, pvTomorrowKwh: 3, batterySocPct: 50, priceNowCt: 30.5, batteryPlanDe: "",
+			carConnected: false, carCharging: false, carSocPct: 48, carLimitPct: 80,
+			wallboxFaultActive: false, wallboxFaultReasonDe: "", health: "ok",
+			plainTextDe: "Heute 2 kWh Sonne erwartet.",
+			carRemainingKwh: 18.5,
+			carAdvice: { recommend: true, textDe: "", windowStartIso: "2026-12-13T02:45:00.000Z", windowEndIso: "2026-12-13T05:45:00.000Z", windowAvgCt: 28.2 },
+			report,
+			timezone: "Europe/Berlin",
+		});
+		assert.equal(m.title, "EMS · Tagesbericht");
+		assert.match(m.message, /Heute 2 kWh Sonne erwartet/);
+		assert.match(m.message, /Auto bis 80 % \(evcc-Limit\): noch 18,5 kWh/);
+		assert.match(m.message, /ca\. 5,22 €/);
+		assert.match(m.message, /Bitte bis 03:45 Uhr anstecken/);
+		assert.match(m.message, /Netzbezug: 18,0 kWh · 6,30 €/);
+		assert.match(m.message, /Gestern: 12,0 kWh · 3,60 € · Ø 30,0 ct/);
+		assert.match(m.message, /Monat Dezember: 12,0 kWh/);
+		assert.match(m.message, /Jahr 2026/);
+		assert.ok(m.message.length < 4096);
 	});
 });

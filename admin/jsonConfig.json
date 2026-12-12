@@ -12324,7 +12324,7 @@
 					"type": "checkbox",
 					"label": "Tagesausblick am Morgen",
 					"default": true,
-					"help": "Eine Nachricht pro Tag: erwartete Sonne heute und morgen, Batterie, Strompreis, Auto. Diese Uhrzeit gilt auch in den Ruhezeiten.",
+					"help": "Eine Nachricht pro Tag: Plan in Klartext, was das Auto bis zum evcc-Limit braucht, Haus gestern (PV, Netzbezug, Einspeisung) und Autoladung gestern, Woche, Monat, Jahr. Bei Pushover wird nach 1024 Zeichen gekürzt, Telegram fasst 4096. Diese Uhrzeit gilt auch in den Ruhezeiten.",
 					"xs": 12,
 					"sm": 6,
 					"md": 4,

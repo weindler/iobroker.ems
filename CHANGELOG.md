@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Neu (0.4.144)
+- Tagesbericht statt Tagesausblick: Die Morgen-Nachricht enthält jetzt den Plan in Klartext, was das Auto bis zum evcc-Ladelimit noch braucht (kWh, Kosten im günstigsten Fenster, bis wann anstecken), das Haus gestern (PV vom Dach, Hausverbrauch, Netzbezug mit Kosten, Einspeisung mit Vergütung, Eigenverbrauch, Autarkie) und die Autoladung für gestern, Woche, Monat und Jahr (kWh, Kosten, Ø ct/kWh, PV-Anteil). Zeiträume enden immer mit dem gestrigen Tag.
+- Neuer Datenpunkt `statistics.report_json` mit diesen Zahlen.
+- Pushover-Nachrichten werden bei 1024 Zeichen sauber gekürzt; für den vollen Bericht Telegram verwenden.
+
 ### Geändert (0.4.143)
 - Benachrichtigungen: Telegram wird unterstützt. Steht als Instanz `telegram.0` drin, sendet EMS im Telegram-Format (Feld `text`, fetter Titel, bis 4096 Zeichen). Vorher kam bei Telegram „message text is empty“. Admin-Feld heißt jetzt „Nachrichten-Instanz“.
 

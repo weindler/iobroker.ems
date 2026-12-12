@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.135] – 2026-12-12
+
+### Geändert
+- Batteriekapazität aus einem Datenpunkt („Kapazität: gemappt“) darf jetzt auch in Wh vorliegen (Werte über 200 werden als Wh gelesen und in kWh umgerechnet). Damit lässt sich z. B. die von der Sonnen gemeldete volle Ladekapazität (9400 Wh) direkt verwenden.
+
 ## [0.4.134] – 2026-12-12
 
 ### Geändert

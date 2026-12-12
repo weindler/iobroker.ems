@@ -44,3 +44,9 @@ const capacity_js_1 = require("./capacity.js");
         strict_1.default.equal(e.energyAboveTechnicalMinKwh, 4.5);
     });
 });
+(0, node_test_1.describe)("resolveCapacity Wh", () => {
+    (0, node_test_1.it)("gemappter Wert in Wh wird zu kWh", () => {
+        const r = (0, capacity_js_1.resolveCapacity)({ source: "mapped", manualKwh: 10, mappedKwh: 9400 });
+        strict_1.default.equal(r.effectiveKwh, 9.4);
+    });
+});

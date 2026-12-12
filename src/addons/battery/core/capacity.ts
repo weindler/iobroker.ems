@@ -24,7 +24,9 @@ export interface CapacityInputs {
  */
 export function resolveCapacity(inputs: CapacityInputs): BatteryCapacityResult {
 	const manual = isValidCapacityKwh(inputs.manualKwh) ? inputs.manualKwh : null;
-	const mapped = isValidCapacityKwh(inputs.mappedKwh) ? inputs.mappedKwh : null;
+	// Gemappte Werte in Wh (z. B. Sonnen „volle Ladekapazität“ 9400 Wh) werden in kWh umgerechnet.
+	const mappedRaw = isValidCapacityKwh(inputs.mappedKwh) ? inputs.mappedKwh : null;
+	const mapped = mappedRaw !== null && mappedRaw > 200 ? mappedRaw / 1000 : mappedRaw;
 
 	if (inputs.source === "mapped" && mapped !== null) {
 		return { manualKwh: manual, mappedKwh: mapped, effectiveKwh: mapped, source: "mapped", valid: true };

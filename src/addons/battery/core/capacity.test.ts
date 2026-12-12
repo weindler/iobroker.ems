@@ -45,3 +45,10 @@ describe("battery capacity", () => {
 		assert.equal(e.energyAboveTechnicalMinKwh, 4.5);
 	});
 });
+
+describe("resolveCapacity Wh", () => {
+	it("gemappter Wert in Wh wird zu kWh", () => {
+		const r = resolveCapacity({ source: "mapped", manualKwh: 10, mappedKwh: 9400 });
+		assert.equal(r.effectiveKwh, 9.4);
+	});
+});

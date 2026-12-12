@@ -71,6 +71,8 @@ async function ensureEmsLightStates(host, adapterVersion) {
         numState("live.price.now_ct_per_kwh", "Live Strompreis jetzt", "ct/kWh"),
         strState("learning.house_load.status", "Learning Hauslast Status", "not_initialized"),
         strState("learning.battery_runtime.status", "Learning Batterie Runtime Status", "not_initialized"),
+        jsonState("learning.car_usage.log_json", "Auto: Anstecken/Abstecken (Beobachtung, JSON)", "{}"),
+        strState("learning.car_usage.summary_de", "Auto: gelernte Nutzung (DE)", ""),
         strState("learning.thermal_runtime.status", "Learning Thermik Runtime Status", "not_initialized"),
         strState("operator.briefing_de", "Operator Briefing (DE)", OPERATOR_BRIEFING_DEFAULT),
         strState("operator.assessment.json", "Operative EMS-Einschätzung (JSON)", "{}"),

@@ -5,6 +5,7 @@ exports.ensureEmsLightStateTree = ensureEmsLightStateTree;
 exports.startEmsLightPhase1Runtime = startEmsLightPhase1Runtime;
 exports.initEmsLightPhase1 = initEmsLightPhase1;
 exports.stopEmsLightPhase1 = stopEmsLightPhase1;
+const run_1 = require("../learning/car_usage/run");
 const pv_bias_1 = require("../learning/pv_bias");
 const weather_1 = require("../learning/weather");
 const data_dir_1 = require("../learning/data_dir");
@@ -233,6 +234,7 @@ async function startEmsLightPhase1Runtime(adapter) {
         void (0, tick_2.runEmsLightPhase1Tick)(host).catch((e) => {
             adapter.log.error(`EMS-Light tick: ${e}`);
         });
+        void (0, run_1.tickCarUsage)(adapter).catch(() => undefined);
         void (0, notify_1.tickNotify)(adapter).catch((e) => {
             adapter.log.warn(`Push-Nachrichten: ${e instanceof Error ? e.message : String(e)}`);
         });

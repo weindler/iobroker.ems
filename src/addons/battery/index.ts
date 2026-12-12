@@ -66,7 +66,22 @@ import {
 } from "./evcc_output";
 import { decideManualCharge } from "./manual_charge";
 import { directChargePowerW, evGridChargeNeedsHold, type DirectBatteryMode } from "./direct_output";
-import { directLastMode, directOutputBusy, isDirectLiveOwned, releaseDirectIfOwned, runDirectOutput } from "./direct_run";
+import {
+	directIdsFromConfig,
+	directLastMode,
+	directOutputBusy,
+	isDirectLiveOwned,
+	releaseDirectIfOwned,
+	runDirectOutput,
+} from "./direct_run";
+import {
+	describeRestartDe,
+	inPredictedRestartWindow,
+	noteReachability,
+	parseRestartMemory,
+	predictRestart,
+	type RestartMemory,
+} from "./sonnen_restart";
 import { executeBatteryWrite, type BatteryWriteHost, type FinalWriteGate } from "./runtime/execute";
 import { emptyOwnership, isForeignManualControl } from "./runtime/ownership";
 import { evaluateStopCondition } from "./runtime/safety";
@@ -140,6 +155,7 @@ let gridBalancePausedByFsm = false;
 let ownershipLive = false;
 let lastEffectiveMinPriceCt: number | null = null;
 let evccOutState: EvccOutputState = EVCC_OUTPUT_INITIAL;
+let restartMem: RestartMemory | null = null;
 let prevLiveWriteAllowed = false;
 let ticking = false;
 let lastGridBalanceWriteW: number | null = null;
@@ -951,6 +967,26 @@ async function controlTickInner(host: Host): Promise<void> {
 	}
 	// Schreibweg evcc: Batteriemodus (hold/charge/normal) über evcc setzen, nie parallel zur Sonnen-Sequenz.
 	await setStateIfChanged(host, BAT.evccOut.path, config.controlPath);
+	// Täglicher Neustart der Sonnen: unabhängig vom Schreibweg beobachten und lernen.
+	const tzR = String((host.config as Record<string, unknown> | undefined)?.intent_timezone || "Europe/Berlin");
+	let restartWindow = false;
+	try {
+		if (!restartMem) restartMem = parseRestartMemory((await host.getStateAsync(BAT.evccOut.sonnenRestartJson))?.val);
+		const ids = directIdsFromConfig(config, table);
+		const conn = (await host.getForeignStateAsync(ids.connection))?.val;
+		const syncRaw = (await host.getForeignStateAsync(ids.lastSync))?.val;
+		const sync = typeof syncRaw === "number" ? syncRaw : null;
+		const reachable = conn !== false && (sync == null || nowMs - sync <= 60_000);
+		const r = noteReachability(restartMem, reachable, nowMs, tzR);
+		restartMem = r.mem;
+		const pred = predictRestart(restartMem.history);
+		restartWindow = inPredictedRestartWindow(pred, nowMs, tzR);
+		if (r.ended) host.log.info(`battery: Sonnen-Neustart erkannt (${r.ended.durSec} s ab ${r.ended.at})`);
+		await setStateIfChanged(host, BAT.evccOut.sonnenRestartJson, JSON.stringify({ ...restartMem, prediction: pred }));
+		await setStateIfChanged(host, BAT.evccOut.sonnenRestartDe, describeRestartDe(pred, restartMem.history.at(-1) ?? null));
+	} catch (e) {
+		host.log.debug(`battery: Sonnen-Neustart-Beobachtung fehlgeschlagen: ${String(e)}`);
+	}
 	if (config.controlPath === "direct") {
 		const manual = decideManualCharge({
 			enabled: await readRelBool(host, BAT.manual.gridCharge),
@@ -1012,6 +1048,7 @@ async function controlTickInner(host: Host): Promise<void> {
 			modeValue: modeRead.val,
 			live: directLive,
 			nowMs,
+			restartWindow,
 		});
 		if (res.written) {
 			await setStateIfChanged(host, BAT.evccOut.lastWrittenMode, `${res.written.kind}=${res.written.value}`);

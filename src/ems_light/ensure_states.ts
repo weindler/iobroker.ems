@@ -93,6 +93,8 @@ export async function ensureEmsLightStates(host: StateHost, adapterVersion: stri
 
 		strState("learning.house_load.status", "Learning Hauslast Status", "not_initialized"),
 		strState("learning.battery_runtime.status", "Learning Batterie Runtime Status", "not_initialized"),
+		jsonState("learning.car_usage.log_json", "Auto: Anstecken/Abstecken (Beobachtung, JSON)", "{}"),
+		strState("learning.car_usage.summary_de", "Auto: gelernte Nutzung (DE)", ""),
 		strState("learning.thermal_runtime.status", "Learning Thermik Runtime Status", "not_initialized"),
 
 		strState("operator.briefing_de", "Operator Briefing (DE)", OPERATOR_BRIEFING_DEFAULT),

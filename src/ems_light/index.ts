@@ -1,3 +1,4 @@
+import { tickCarUsage } from "../learning/car_usage/run";
 import {
 	ensureLearningStateTree,
 	startPvBiasLearningRuntime,
@@ -267,6 +268,7 @@ export async function startEmsLightPhase1Runtime(adapter: ioBroker.Adapter): Pro
 		void runEmsLightPhase1Tick(host).catch((e) => {
 			adapter.log.error(`EMS-Light tick: ${e}`);
 		});
+		void tickCarUsage(adapter as never).catch(() => undefined);
 		void tickNotify(adapter as unknown as NotifyHost).catch((e) => {
 			adapter.log.warn(`Push-Nachrichten: ${e instanceof Error ? e.message : String(e)}`);
 		});

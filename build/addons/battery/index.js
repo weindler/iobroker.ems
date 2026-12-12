@@ -40,6 +40,7 @@ const evcc_output_1 = require("./evcc_output");
 const manual_charge_1 = require("./manual_charge");
 const direct_output_1 = require("./direct_output");
 const direct_run_1 = require("./direct_run");
+const sonnen_restart_1 = require("./sonnen_restart");
 const execute_1 = require("./runtime/execute");
 const ownership_1 = require("./runtime/ownership");
 const safety_1 = require("./runtime/safety");
@@ -76,6 +77,7 @@ let gridBalancePausedByFsm = false;
 let ownershipLive = false;
 let lastEffectiveMinPriceCt = null;
 let evccOutState = evcc_output_1.EVCC_OUTPUT_INITIAL;
+let restartMem = null;
 let prevLiveWriteAllowed = false;
 let ticking = false;
 let lastGridBalanceWriteW = null;
@@ -776,6 +778,29 @@ async function controlTickInner(host) {
     }
     // Schreibweg evcc: Batteriemodus (hold/charge/normal) über evcc setzen, nie parallel zur Sonnen-Sequenz.
     await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.path, config.controlPath);
+    // Täglicher Neustart der Sonnen: unabhängig vom Schreibweg beobachten und lernen.
+    const tzR = String(host.config?.intent_timezone || "Europe/Berlin");
+    let restartWindow = false;
+    try {
+        if (!restartMem)
+            restartMem = (0, sonnen_restart_1.parseRestartMemory)((await host.getStateAsync(ensure_states_1.BAT.evccOut.sonnenRestartJson))?.val);
+        const ids = (0, direct_run_1.directIdsFromConfig)(config, table);
+        const conn = (await host.getForeignStateAsync(ids.connection))?.val;
+        const syncRaw = (await host.getForeignStateAsync(ids.lastSync))?.val;
+        const sync = typeof syncRaw === "number" ? syncRaw : null;
+        const reachable = conn !== false && (sync == null || nowMs - sync <= 60_000);
+        const r = (0, sonnen_restart_1.noteReachability)(restartMem, reachable, nowMs, tzR);
+        restartMem = r.mem;
+        const pred = (0, sonnen_restart_1.predictRestart)(restartMem.history);
+        restartWindow = (0, sonnen_restart_1.inPredictedRestartWindow)(pred, nowMs, tzR);
+        if (r.ended)
+            host.log.info(`battery: Sonnen-Neustart erkannt (${r.ended.durSec} s ab ${r.ended.at})`);
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.sonnenRestartJson, JSON.stringify({ ...restartMem, prediction: pred }));
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.sonnenRestartDe, (0, sonnen_restart_1.describeRestartDe)(pred, restartMem.history.at(-1) ?? null));
+    }
+    catch (e) {
+        host.log.debug(`battery: Sonnen-Neustart-Beobachtung fehlgeschlagen: ${String(e)}`);
+    }
     if (config.controlPath === "direct") {
         const manual = (0, manual_charge_1.decideManualCharge)({
             enabled: await readRelBool(host, ensure_states_1.BAT.manual.gridCharge),
@@ -839,6 +864,7 @@ async function controlTickInner(host) {
             modeValue: modeRead.val,
             live: directLive,
             nowMs,
+            restartWindow,
         });
         if (res.written) {
             await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.lastWrittenMode, `${res.written.kind}=${res.written.value}`);

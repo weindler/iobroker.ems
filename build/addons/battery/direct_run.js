@@ -73,6 +73,13 @@ async function runDirectOutput(host, input) {
     const fresh = lastSync == null || input.nowMs - lastSync <= direct_output_1.DIRECT_SYNC_MAX_AGE_MS;
     const reachable = connRaw !== false && fresh;
     lastDesiredMode = input.desired.mode;
+    if (input.restartWindow) {
+        return {
+            step: { writes: [], next: directState, noteDe: "Erwarteter Neustart der Sonnen — EMS schreibt gerade nichts.", restartEpisode: null },
+            written: null,
+            simulated: false,
+        };
+    }
     const step = (0, direct_output_1.planDirectOutputStep)(input.desired, {
         modeValue: input.modeValue,
         chargeSetpointW: toNum(chargeRaw),

@@ -89,6 +89,8 @@ export interface DirectRunInput {
 	modeValue: number | null;
 	live: boolean;
 	nowMs: number;
+	/** Im vorhergesagten Neustartfenster der Sonnen: nichts schreiben. */
+	restartWindow?: boolean;
 }
 
 export interface DirectRunResult {
@@ -116,6 +118,13 @@ export async function runDirectOutput(host: Host, input: DirectRunInput): Promis
 	const reachable = connRaw !== false && fresh;
 
 	lastDesiredMode = input.desired.mode;
+	if (input.restartWindow) {
+		return {
+			step: { writes: [], next: directState, noteDe: "Erwarteter Neustart der Sonnen — EMS schreibt gerade nichts.", restartEpisode: null },
+			written: null,
+			simulated: false,
+		};
+	}
 	const step = planDirectOutputStep(
 		input.desired,
 		{

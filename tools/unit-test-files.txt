@@ -564,7 +564,9 @@ build/addons/battery/evcc_output.test.js
 build/addons/battery/manual_charge.test.js
 build/addons/battery/direct_output.test.js
 build/addons/battery/direct_run.test.js
+build/addons/battery/sonnen_restart.test.js
 build/operator/plain_text.test.js
+build/learning/car_usage/model.test.js
 build/backup/admin_manage.test.js
 build/addons/battery/grid_balance_contract.test.js
 build/backup/admin_manage.test.js

@@ -8,6 +8,12 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.136] – 2026-12-12
+
+### Neu
+- **Sonnen-Neustart lernen und vorhersagen:** EMS erkennt den täglichen Neustart der Sonnen (Verbindung weg oder keine frischen Daten), merkt sich Uhrzeit und Dauer der letzten 14 Ausfälle und sagt ab drei ähnlichen Beobachtungen (±20 min) das Fenster voraus. Im Fenster und 3 Minuten davor schreibt „Sonnen direkt“ nichts. Ausfälle über 15 Minuten zählen nicht als Neustart. Stand unter `addons.battery.evcc_out.sonnen_restart_de` / `_json`; das Lernen läuft unabhängig vom Schreibweg schon jetzt mit.
+- **Auto-Nutzung lernen** (`learning.car_usage.*`): Anstecken und Abstecken werden mit Uhrzeit und Ladestand mitgeschrieben. Daraus: übliche Abfahrt an Arbeitstagen (Median, ab 3 Beobachtungen), Ladestand beim Anstecken, Verbrauch in Prozent pro Tag. Nur Beobachtung — die Abfahrt im Admin bleibt maßgeblich.
+
 ## [0.4.135] – 2026-12-12
 
 ### Geändert

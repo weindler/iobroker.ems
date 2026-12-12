@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Geändert (0.4.140)
+- Batterie/EV-Schutz: Lädt das Auto wegen eines evcc-Ladeplans oder einer Smart-Cost-Grenze (auch im PV-Modus) aus dem Netz, zählt das jetzt wie der Modus „Jetzt“: EMS hält die Batterie und der Netzausgleich bleibt gesperrt. Vorher wurde nur „Jetzt“, Boost und Tibber-Rewards erkannt.
+
 ## [0.4.139] – 2026-12-12
 
 ### Behoben

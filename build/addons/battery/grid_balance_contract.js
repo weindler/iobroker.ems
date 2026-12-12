@@ -72,7 +72,8 @@ function classifyGridBalanceEvConflict(input) {
         chargePowerW: input.chargePowerW,
     });
     const mode = normalizeLoadpointMode(input.loadpointMode);
-    if (input.wallboxHold || (actuallyCharging && (input.batteryBoost || mode === "now"))) {
+    if (input.wallboxHold ||
+        (actuallyCharging && (input.batteryBoost || mode === "now" || input.plannedCharging === true))) {
         return { conflict: true, kind: "ev_now" };
     }
     const energy = String(input.wallboxEnergySource ?? "")

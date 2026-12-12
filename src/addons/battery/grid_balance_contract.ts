@@ -123,6 +123,8 @@ export function classifyGridBalanceEvConflict(input: {
 	wallboxAllocatedGridW: number | null;
 	/** false → leftover EVCC now/boost is not an EV conflict. */
 	vehicleConnected?: boolean | null;
+	/** evcc: Ladeplan oder Smart-Cost-Grenze aktiv — Auto lädt dann aus dem Netz, auch im PV-Modus. */
+	plannedCharging?: boolean;
 }): { conflict: boolean; kind: GridBalanceEvConflictKind } {
 	if (input.vehicleConnected === false) {
 		return { conflict: false, kind: "" };
@@ -135,7 +137,10 @@ export function classifyGridBalanceEvConflict(input: {
 		chargePowerW: input.chargePowerW,
 	});
 	const mode = normalizeLoadpointMode(input.loadpointMode);
-	if (input.wallboxHold || (actuallyCharging && (input.batteryBoost || mode === "now"))) {
+	if (
+		input.wallboxHold ||
+		(actuallyCharging && (input.batteryBoost || mode === "now" || input.plannedCharging === true))
+	) {
 		return { conflict: true, kind: "ev_now" };
 	}
 	const energy = String(input.wallboxEnergySource ?? "")

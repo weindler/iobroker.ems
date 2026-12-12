@@ -147,6 +147,26 @@ function baseSafety(over = {}) {
         strict_1.default.equal(r.evConflict, true);
         strict_1.default.equal(r.writeAllowed, false);
     });
+    (0, node_test_1.it)("L11a: evcc plan / smart cost charging in PV mode counts as EV grid charge", () => {
+        const base = {
+            loadpointMode: "pv",
+            charging: true,
+            chargePowerW: 7000,
+            wallboxHold: false,
+            batteryBoost: false,
+            externalAuthority: false,
+            tibberRewardsActive: false,
+            wallboxEnergySource: "",
+            wallboxAllocatedGridW: null,
+        };
+        const planned = (0, grid_balance_contract_js_1.classifyGridBalanceEvConflict)({ ...base, plannedCharging: true });
+        strict_1.default.equal(planned.conflict, true);
+        strict_1.default.equal(planned.kind, "ev_now");
+        strict_1.default.equal((0, grid_balance_contract_js_1.classifyGridBalanceEvConflict)({ ...base, plannedCharging: false }).conflict, false);
+        strict_1.default.equal((0, grid_balance_contract_js_1.classifyGridBalanceEvConflict)(base).conflict, false);
+        const idle = (0, grid_balance_contract_js_1.classifyGridBalanceEvConflict)({ ...base, charging: false, chargePowerW: 0, plannedCharging: true });
+        strict_1.default.equal(idle.conflict, false);
+    });
     (0, node_test_1.it)("L11b: disconnected leftover now is not an EV conflict", () => {
         const leftover = (0, grid_balance_contract_js_1.classifyGridBalanceEvConflict)({
             loadpointMode: "now",

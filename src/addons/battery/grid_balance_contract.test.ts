@@ -170,6 +170,27 @@ describe("grid balance safety contract v0.1.284", () => {
 		assert.equal(r.writeAllowed, false);
 	});
 
+	it("L11a: evcc plan / smart cost charging in PV mode counts as EV grid charge", () => {
+		const base = {
+			loadpointMode: "pv",
+			charging: true,
+			chargePowerW: 7000,
+			wallboxHold: false,
+			batteryBoost: false,
+			externalAuthority: false,
+			tibberRewardsActive: false,
+			wallboxEnergySource: "",
+			wallboxAllocatedGridW: null,
+		};
+		const planned = classifyGridBalanceEvConflict({ ...base, plannedCharging: true });
+		assert.equal(planned.conflict, true);
+		assert.equal(planned.kind, "ev_now");
+		assert.equal(classifyGridBalanceEvConflict({ ...base, plannedCharging: false }).conflict, false);
+		assert.equal(classifyGridBalanceEvConflict(base).conflict, false);
+		const idle = classifyGridBalanceEvConflict({ ...base, charging: false, chargePowerW: 0, plannedCharging: true });
+		assert.equal(idle.conflict, false);
+	});
+
 	it("L11b: disconnected leftover now is not an EV conflict", () => {
 		const leftover = classifyGridBalanceEvConflict({
 			loadpointMode: "now",

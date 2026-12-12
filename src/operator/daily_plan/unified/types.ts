@@ -100,6 +100,8 @@ export type UnifiedBatteryInput = {
 	dischargeEfficiency: number | null;
 	/** Konfigurierter Verschleiß für wirtschaftliche Netzlade-Entscheidungen. */
 	wearCtPerKwh?: number | null;
+	/** Netzladen mit Ladekurve (Schonendes Netzladen, Schreibweg Sonnen direkt). */
+	gentleGridCharge?: boolean;
 	/** Erlaubte Betriebsarten — frei erweiterbar, keine Sommer/Winter-Enums. */
 	allowedModes: string[];
 	reserveSocPct: number | null;

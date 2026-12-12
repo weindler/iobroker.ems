@@ -1,4 +1,5 @@
 /** Preisbrücke aus bekannten Viertelstunden. Keine Gerätebefehle. */
+import { directChargePowerW } from "../../../addons/battery/direct_output";
 export type PriceBridgeSlot = {
 	startIso: string;
 	endIso: string;
@@ -28,6 +29,8 @@ export type PriceBridgeInput = {
 	mode: string;
 	/** Einspeisevergütung ct/kWh (optional, Standard 8). */
 	exportCt?: number | null;
+	/** Netzladen folgt der Ladekurve „Schonendes Netzladen“ (Leistung je Ladestand). */
+	gentleCharge?: boolean;
 };
 
 export type PriceBridgeDecision = {
@@ -55,6 +58,11 @@ function unavailable(reasonDe: string): PriceBridgeDecision {
 
 /** Mindestvorteil in ct über das ganze Planungsfenster, damit sich Netzladung oder Halten lohnt. */
 const MIN_BENEFIT_CT = 3;
+/**
+ * Netzladung braucht zusätzlich einen Vorteil je geladener Netz-kWh. Ohne diese Schwelle kippte der Plan
+ * bei kleinen Änderungen (Wirkungsgrad, Verschleiß) zwischen „fast nichts“ und „Batterie voll“.
+ */
+export const MIN_BENEFIT_CT_PER_GRID_KWH = 2;
 /** Weniger Netzladung lohnt keine Ladesequenz. */
 const MIN_GRID_CHARGE_KWH = 0.2;
 const DEFAULT_EXPORT_CT = 8;
@@ -99,6 +107,15 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 	const exportCt = input.exportCt ?? DEFAULT_EXPORT_CT;
 	const wearCt = input.wearCtPerKwh;
 	const cMaxKwh = Math.max(0, input.maxChargePowerW ?? 0) * 0.25 / 1000;
+	/** Netzladen je Viertelstunde (kWh Eingang) ab Speicherstufe k — mit Ladekurve kleiner an den Rändern. */
+	const gridCapIn = (k: number): number =>
+		input.gentleCharge
+			? directChargePowerW({
+					maxChargeW: Math.max(0, input.maxChargePowerW ?? 0),
+					socPct: ((eMin + k * step) / cap) * 100,
+					gentle: true,
+				}) * 0.25 / 1000
+			: cMaxKwh;
 	const eps = 1e-9;
 	const modeFactor = input.mode === "eco" ? 2 : input.mode === "comfort" ? 0.5 : 1;
 	const rawMargin = Math.max(2, 0.05 * Math.min(...plan.map(s => s.importCt!)) / (etaC * etaD) + wearCt);
@@ -115,7 +132,7 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 	const outMax = houseNet.map(h => Math.max(0, h));
 
 	/** Kosten einer Viertelstunde bei Speicheränderung dS (kWh gespeichert); null = unzulässig. */
-	const slotCost = (i: number, dS: number): { cost: number; flow: Flow } | null => {
+	const slotCost = (i: number, dS: number, k = -1): { cost: number; flow: Flow } | null => {
 		const s = plan[i]!;
 		let inKwh = 0, out = 0;
 		if (dS > eps) {
@@ -127,6 +144,8 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 		}
 		const gridPart = Math.max(0, inKwh - pvFree[i]!);
 		if (gridPart > eps && (!s.gridAllowed || s.forecast)) return null;
+		// Im Handbetrieb gilt der Ladewert für die ganze Ladung (Netz + PV) — Ladekurve begrenzt.
+		if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k) + eps) return null;
 		const net = demand[i]! + inKwh - out;
 		const cost = (net > 0 ? net * s.importCt! : net * exportCt) + wearCt * out + marginCt * gridPart;
 		return { cost, flow: { dS, input: inKwh, out, gridPart } };
@@ -147,7 +166,7 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 			if (base === INF) continue;
 			// aufsteigend: Entladen vor Halten vor Laden (bei Gleichstand gewinnt der kleinere Zielstand)
 			for (let k2 = Math.max(0, k - maxDown); k2 <= Math.min(levels, k + maxUp); k2++) {
-				const sc = slotCost(i, (k2 - k) * step);
+				const sc = slotCost(i, (k2 - k) * step, k);
 				if (!sc) continue;
 				const total = base + sc.cost;
 				if (total < next[k2]! - 1e-9) { next[k2] = total; parent[i * (levels + 1) + k2] = k; }
@@ -165,7 +184,7 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 	path[nSlots] = bestK;
 	for (let i = nSlots - 1; i >= 0; i--) path[i] = parent[i * (levels + 1) + path[i + 1]!]!;
 	const flows: Flow[] = [];
-	for (let i = 0; i < nSlots; i++) flows.push(slotCost(i, (path[i + 1]! - path[i]!) * step)!.flow);
+	for (let i = 0; i < nSlots; i++) flows.push(slotCost(i, (path[i + 1]! - path[i]!) * step, path[i]!)!.flow);
 
 	// Vergleich: reine Eigenverbrauchsregelung (PV-Überschuss laden, Defizit entladen, nie halten oder Netz laden).
 	let kB = k0, baseCost = 0;
@@ -203,6 +222,10 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 	const hasHold = holdFrom >= 0;
 	if ((!hasCharge && !hasHold) || benefitCt < MIN_BENEFIT_CT)
 		return unavailable("Preisvorteil nach Verlusten und Verschleiß nicht ausreichend.");
+	if (hasCharge && benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh)
+		return unavailable(
+			`Preisvorteil zu klein: rund ${Math.round(benefitCt)} ct für ${gridKwh.toFixed(1)} kWh Netzladung (mindestens ${MIN_BENEFIT_CT_PER_GRID_KWH} ct je kWh nötig).`,
+		);
 	let useFrom = -1;
 	for (let i = (hasCharge ? last + 1 : 0); i < nSlots; i++) if (flows[i]!.out > eps) { useFrom = i; break; }
 	const endIndex = hasCharge ? last : holdFrom;

@@ -8,6 +8,12 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.134] – 2026-12-12
+
+### Geändert
+- Batterie-Preisbrücke ruhiger: Netzladung braucht jetzt zusätzlich mindestens 2 ct Vorteil je geladener Netz-kWh (nach Verlusten, Verschleiß und Sicherheitsmarge). Bisher reichten 3 ct über das ganze Fenster — der Plan kippte bei kleinen Änderungen am Wirkungsgrad zwischen „fast nichts“ und „Batterie voll“ (Nacht 10./11.12.).
+- Mit „Sonnen direkt“ und „Schonendes Netzladen“ rechnet die Planung die Ladekurve mit: Je Viertelstunde wird nur so viel Netzladung eingeplant, wie die Kurve beim jeweiligen Ladestand zulässt. Ladedauer und Ladefenster stimmen damit mit dem echten Laden überein.
+
 ## [0.4.133] – 2026-12-12
 
 ### Neu

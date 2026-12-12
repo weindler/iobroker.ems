@@ -1,6 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
 exports.planBatteryPriceBridge = planBatteryPriceBridge;
+/** Preisbrücke aus bekannten Viertelstunden. Keine Gerätebefehle. */
+const direct_output_1 = require("../../../addons/battery/direct_output");
 function plan0Published(slots, end) {
     let n = 0;
     for (let i = 0; i < end; i++)
@@ -14,6 +17,11 @@ function unavailable(reasonDe) {
 }
 /** Mindestvorteil in ct über das ganze Planungsfenster, damit sich Netzladung oder Halten lohnt. */
 const MIN_BENEFIT_CT = 3;
+/**
+ * Netzladung braucht zusätzlich einen Vorteil je geladener Netz-kWh. Ohne diese Schwelle kippte der Plan
+ * bei kleinen Änderungen (Wirkungsgrad, Verschleiß) zwischen „fast nichts“ und „Batterie voll“.
+ */
+exports.MIN_BENEFIT_CT_PER_GRID_KWH = 2;
 /** Weniger Netzladung lohnt keine Ladesequenz. */
 const MIN_GRID_CHARGE_KWH = 0.2;
 const DEFAULT_EXPORT_CT = 8;
@@ -68,6 +76,14 @@ function planBatteryPriceBridge(input) {
     const exportCt = input.exportCt ?? DEFAULT_EXPORT_CT;
     const wearCt = input.wearCtPerKwh;
     const cMaxKwh = Math.max(0, input.maxChargePowerW ?? 0) * 0.25 / 1000;
+    /** Netzladen je Viertelstunde (kWh Eingang) ab Speicherstufe k — mit Ladekurve kleiner an den Rändern. */
+    const gridCapIn = (k) => input.gentleCharge
+        ? (0, direct_output_1.directChargePowerW)({
+            maxChargeW: Math.max(0, input.maxChargePowerW ?? 0),
+            socPct: ((eMin + k * step) / cap) * 100,
+            gentle: true,
+        }) * 0.25 / 1000
+        : cMaxKwh;
     const eps = 1e-9;
     const modeFactor = input.mode === "eco" ? 2 : input.mode === "comfort" ? 0.5 : 1;
     const rawMargin = Math.max(2, 0.05 * Math.min(...plan.map(s => s.importCt)) / (etaC * etaD) + wearCt);
@@ -81,7 +97,7 @@ function planBatteryPriceBridge(input) {
     const pvFree = demand.map(d => Math.max(0, -d));
     const outMax = houseNet.map(h => Math.max(0, h));
     /** Kosten einer Viertelstunde bei Speicheränderung dS (kWh gespeichert); null = unzulässig. */
-    const slotCost = (i, dS) => {
+    const slotCost = (i, dS, k = -1) => {
         const s = plan[i];
         let inKwh = 0, out = 0;
         if (dS > eps) {
@@ -96,6 +112,9 @@ function planBatteryPriceBridge(input) {
         }
         const gridPart = Math.max(0, inKwh - pvFree[i]);
         if (gridPart > eps && (!s.gridAllowed || s.forecast))
+            return null;
+        // Im Handbetrieb gilt der Ladewert für die ganze Ladung (Netz + PV) — Ladekurve begrenzt.
+        if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k) + eps)
             return null;
         const net = demand[i] + inKwh - out;
         const cost = (net > 0 ? net * s.importCt : net * exportCt) + wearCt * out + marginCt * gridPart;
@@ -117,7 +136,7 @@ function planBatteryPriceBridge(input) {
                 continue;
             // aufsteigend: Entladen vor Halten vor Laden (bei Gleichstand gewinnt der kleinere Zielstand)
             for (let k2 = Math.max(0, k - maxDown); k2 <= Math.min(levels, k + maxUp); k2++) {
-                const sc = slotCost(i, (k2 - k) * step);
+                const sc = slotCost(i, (k2 - k) * step, k);
                 if (!sc)
                     continue;
                 const total = base + sc.cost;
@@ -145,7 +164,7 @@ function planBatteryPriceBridge(input) {
         path[i] = parent[i * (levels + 1) + path[i + 1]];
     const flows = [];
     for (let i = 0; i < nSlots; i++)
-        flows.push(slotCost(i, (path[i + 1] - path[i]) * step).flow);
+        flows.push(slotCost(i, (path[i + 1] - path[i]) * step, path[i]).flow);
     // Vergleich: reine Eigenverbrauchsregelung (PV-Überschuss laden, Defizit entladen, nie halten oder Netz laden).
     let kB = k0, baseCost = 0;
     for (let i = 0; i < nSlots; i++) {
@@ -190,6 +209,8 @@ function planBatteryPriceBridge(input) {
     const hasHold = holdFrom >= 0;
     if ((!hasCharge && !hasHold) || benefitCt < MIN_BENEFIT_CT)
         return unavailable("Preisvorteil nach Verlusten und Verschleiß nicht ausreichend.");
+    if (hasCharge && benefitCt < exports.MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh)
+        return unavailable(`Preisvorteil zu klein: rund ${Math.round(benefitCt)} ct für ${gridKwh.toFixed(1)} kWh Netzladung (mindestens ${exports.MIN_BENEFIT_CT_PER_GRID_KWH} ct je kWh nötig).`);
     let useFrom = -1;
     for (let i = (hasCharge ? last + 1 : 0); i < nSlots; i++)
         if (flows[i].out > eps) {

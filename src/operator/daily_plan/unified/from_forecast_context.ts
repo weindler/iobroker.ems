@@ -240,6 +240,7 @@ export type UnifiedForecastContext = {
 	batteryChargeEfficiency?: number | null;
 	batteryDischargeEfficiency?: number | null;
 	batteryWearCtPerKwh?: number | null;
+	batteryGentleGridCharge?: boolean;
 	roomTemps?: Partial<Record<number, number | null>>;
 	/** Ist-Werte für aktuellen Slot (Replanning); null = unbekannt. */
 	observedPvPowerW?: number | null;
@@ -623,6 +624,7 @@ export function buildUnifiedInputFromForecastContext(ctx: UnifiedForecastContext
 			chargeEfficiency: ctx.batteryChargeEfficiency ?? null,
 			dischargeEfficiency: ctx.batteryDischargeEfficiency ?? null,
 			wearCtPerKwh: ctx.batteryWearCtPerKwh ?? null,
+			gentleGridCharge: ctx.batteryGentleGridCharge === true,
 			allowedModes,
 			reserveSocPct: minSocPct,
 			nightReserveKwh: num(batD, "avgNightDischargeKwh"),

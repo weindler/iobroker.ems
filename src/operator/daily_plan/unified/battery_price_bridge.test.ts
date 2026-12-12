@@ -159,3 +159,22 @@ describe("Batterie-Preisbrücke am Nebeltag", () => {
 			"geladen wird nur in veröffentlichten Slots");
 	});
 });
+
+describe("Preisbrücke: Ladekurve und Mindestvorteil", () => {
+	it("mit Ladekurve wird je Viertelstunde höchstens die Kurvenleistung geladen", () => {
+		const f = { ...fixture(), socPct: 92, maxSocPct: 100, wearCtPerKwh: 0, chargeEfficiency: 0.98, dischargeEfficiency: 0.98 };
+		// nur eine günstige Viertelstunde, danach sehr teuer
+		f.slots = f.slots.map((s, i) => ({ ...s, pvKwh: 0, houseKwh: i <= 4 ? 0 : s.houseKwh, importCt: i === 4 ? 5 : 90 }));
+		const fast = planBatteryPriceBridge({ ...f, gentleCharge: false });
+		const gentle = planBatteryPriceBridge({ ...f, gentleCharge: true });
+		assert.ok(fast.usable && gentle.usable, `${fast.reasonDe} | ${gentle.reasonDe}`);
+		assert.ok(gentle.gridEnergyKwh < fast.gridEnergyKwh, `${gentle.gridEnergyKwh} < ${fast.gridEnergyKwh}`);
+	});
+	it("kleiner Vorteil je kWh: keine Netzladung", () => {
+		const f = fixture();
+		// kaum Preisunterschied
+		f.slots = f.slots.map((s) => ({ ...s, importCt: (s.importCt ?? 50) > 60 ? 33 : 30 }));
+		const d = planBatteryPriceBridge({ ...f, wearCtPerKwh: 0, chargeEfficiency: 0.99, dischargeEfficiency: 0.99 });
+		assert.equal(d.gridEnergyKwh, 0);
+	});
+});

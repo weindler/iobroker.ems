@@ -495,6 +495,7 @@ function buildUnifiedInputFromForecastContext(ctx) {
             chargeEfficiency: ctx.batteryChargeEfficiency ?? null,
             dischargeEfficiency: ctx.batteryDischargeEfficiency ?? null,
             wearCtPerKwh: ctx.batteryWearCtPerKwh ?? null,
+            gentleGridCharge: ctx.batteryGentleGridCharge === true,
             allowedModes,
             reserveSocPct: minSocPct,
             nightReserveKwh: num(batD, "avgNightDischargeKwh"),

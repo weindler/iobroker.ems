@@ -1198,6 +1198,10 @@ export async function runDailyPlanTick(
 				batteryChargeEfficiency: configuredChargeEta,
 				batteryDischargeEfficiency: usableDischargeEta,
 				batteryWearCtPerKwh,
+				batteryGentleGridCharge: (() => {
+					const bc = batteryConfigFromAdapter(host.config);
+					return bc.controlPath === "direct" && bc.gentleGridCharge;
+				})(),
 				roomTemps,
 				observedPvPowerW: livePvPowerW,
 				observedHouseLoadPowerW: liveHouseLoadW,

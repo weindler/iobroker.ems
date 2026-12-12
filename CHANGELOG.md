@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.137] – 2026-12-12
+
+### Geändert
+- Admin: Beschriftung „Kapazität (kWh oder Wh)“ mit Hinweis, dass Werte über 200 als Wh gelesen werden.
+
 ## [0.4.136] – 2026-12-12
 
 ### Neu

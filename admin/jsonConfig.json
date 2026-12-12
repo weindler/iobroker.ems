@@ -2125,7 +2125,8 @@
 				},
 				"bat_capacity_kwh_target": {
 					"type": "objectId",
-					"label": "Kapazität (kWh), optional – Ziel-State",
+					"label": "Kapazität (kWh oder Wh), optional – Ziel-State",
+					"help": "Werte über 200 werden als Wh gelesen und in kWh umgerechnet (z. B. 9400 Wh → 9,4 kWh).",
 					"types": ["state"],
 					"xs": 12,
 					"sm": 12,

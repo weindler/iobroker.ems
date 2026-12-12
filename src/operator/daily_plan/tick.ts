@@ -1516,6 +1516,7 @@ export async function runDailyPlanTick(
 										startIso: bridgeP.chargeStartIso,
 										endIso: bridgeP.chargeEndIso,
 										reasonDe: bridgeP.reasonDe,
+										holdStartIso: bridgeP.holdStartIso,
 										holdEndIso: bridgeP.holdEndIso,
 									}
 								: null,

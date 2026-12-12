@@ -103,4 +103,34 @@ describe("buildPlainTextDe", () => {
 		assert.match(t, /Kein Netzladen nötig/);
 		assert.match(t, /bis morgen 15:30 Uhr gehalten/);
 	});
+	it("Halten erst später: sagt ab wann, behauptet kein Halten jetzt", () => {
+		const base = {
+			nowMs: NOW,
+			timezone: TZ,
+			batterySocPct: 75,
+			batteryEndSocPct: 50,
+			pvTodayKwh: 2.7,
+			pvActualKwh: 2.3,
+			controlPath: "direct",
+			executionMode: "live",
+			carText: "",
+		};
+		const later = buildPlainTextDe({
+			...base,
+			holdingNow: false,
+			gridCharge: { usable: true, energyKwh: 0, targetSocPct: null, startIso: null, endIso: null, reasonDe: "",
+				holdStartIso: new Date(NOW + 30 * 60_000).toISOString(), holdEndIso: new Date(NOW + 90 * 60_000).toISOString() },
+		});
+		assert.match(later, /Von .* bis .* Uhr wird die Batterie gehalten/);
+		assert.match(later, /Bis dahin versorgt sie das Haus normal/);
+		assert.doesNotMatch(later, /Sie entlädt nicht/);
+		const notHolding = buildPlainTextDe({
+			...base,
+			holdingNow: false,
+			gridCharge: { usable: true, energyKwh: 0, targetSocPct: null, startIso: null, endIso: null, reasonDe: "",
+				holdStartIso: new Date(NOW - 30 * 60_000).toISOString(), holdEndIso: new Date(NOW + 90 * 60_000).toISOString() },
+		});
+		assert.match(notHolding, /Laut Plan soll die Batterie bis/);
+		assert.doesNotMatch(notHolding, /Sie entlädt nicht/);
+	});
 });

@@ -171,8 +171,20 @@ function buildPlainTextDe(input) {
         }
     }
     const holdEnd = g?.usable && g.holdEndIso ? Date.parse(g.holdEndIso) : NaN;
+    const holdStart = g?.usable && g.holdStartIso ? Date.parse(g.holdStartIso) : NaN;
     if (Number.isFinite(holdEnd) && holdEnd > input.nowMs) {
-        s.push(`Die Batterie wird bis ${dayHm(holdEnd, input.nowMs, tz)} Uhr gehalten: Sie entlädt nicht, damit die Energie für teurere Stunden bleibt. Sonnenstrom lädt weiter.`);
+        const endTxt = dayHm(holdEnd, input.nowMs, tz);
+        if (Number.isFinite(holdStart) && holdStart > input.nowMs) {
+            // Halten liegt noch in der Zukunft: jetzt läuft die Batterie normal.
+            s.push(`Von ${dayHm(holdStart, input.nowMs, tz)} bis ${endTxt} Uhr wird die Batterie gehalten, damit die Energie für teurere Stunden bleibt. Bis dahin versorgt sie das Haus normal.`);
+        }
+        else if (input.holdingNow === false) {
+            // Plan sagt Halten, die Steuerung hält aber (noch) nicht — nichts Falsches behaupten.
+            s.push(`Laut Plan soll die Batterie bis ${endTxt} Uhr gehalten werden.`);
+        }
+        else {
+            s.push(`Die Batterie wird bis ${endTxt} Uhr gehalten: Sie entlädt nicht, damit die Energie für teurere Stunden bleibt. Sonnenstrom lädt weiter.`);
+        }
     }
     else if (input.holdingNow) {
         s.push("Die Batterie wird gerade gehalten: Sie entlädt nicht, Sonnenstrom lädt weiter.");

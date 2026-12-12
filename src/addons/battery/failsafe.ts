@@ -6,6 +6,7 @@ import { writeForeignIfChanged } from "../../device_write";
 import { isEmsUnreachable, setEdgeBool } from "../../failsafe_common";
 import { BAT } from "./ensure_states";
 import { releaseEvccBatteryModeIfOwned } from "./evcc_output";
+import { releaseDirectIfOwned } from "./direct_run";
 import { markFailsafeSetpointTakeover } from "./runtime/setpoint_session";
 
 const ADDON_ID = "battery";
@@ -107,6 +108,18 @@ export async function runBatteryFailsafeCheck(adapter: ioBroker.Adapter): Promis
 	}
 
 	let evccReleased = false;
+	if (config.controlPath === "direct") {
+		try {
+			evccReleased = await releaseDirectIfOwned(
+				adapter as never,
+				config,
+				batteryMappingFromConfig(adapter.config),
+				"failsafe_ems_unreachable",
+			);
+		} catch (e) {
+			adapter.log.error(`battery failsafe direct release failed: ${String(e)}`);
+		}
+	}
 	if (config.controlPath === "evcc") {
 		try {
 			evccReleased = await releaseEvccBatteryModeIfOwned(

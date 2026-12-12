@@ -87,7 +87,14 @@ function batteryConfigFromAdapter(config) {
             absoluteW: intIn(c, "bat_charge_tolerance_w", 500, 0, 10_000),
             relativePct: intIn(c, "bat_charge_tolerance_pct", 15, 0, 100),
         },
-        controlPath: str(c, "bat_evcc_mode_set_state").trim() ? "evcc" : "sonnen",
+        controlPath: str(c, "bat_control_path").toLowerCase() === "direct"
+            ? "direct"
+            : str(c, "bat_evcc_mode_set_state").trim()
+                ? "evcc"
+                : "sonnen",
+        gentleGridCharge: bool(c, "bat_gentle_grid_charge", true),
+        backupBufferNormalPct: intIn(c, "bat_backup_buffer_normal_pct", 10, 10, 100),
+        backupBufferStateId: str(c, "bat_backup_buffer_state"),
         evccModeSetStateId: str(c, "bat_evcc_mode_set_state").trim(),
         gridBalance: {
             enabled: bool(c, "bat_feature_grid_balance_enabled", false),

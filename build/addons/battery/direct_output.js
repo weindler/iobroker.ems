@@ -1,0 +1,188 @@
+"use strict";
+/**
+ * Schreibweg „Sonnen direkt“ für die Hausbatterie (ersetzt den evcc-Batteriemodus).
+ *
+ * - Laden aus dem Netz: erst EM_OperatingMode = Manuell, danach control.charge = Watt.
+ *   Der Wert bleibt im Handbetrieb stehen, bis er geändert oder der Modus zurückgestellt wird.
+ *   Mit „Schonendes Netzladen“ folgt die Leistung einer Ladekurve nach Ladestand.
+ * - Halten: Eigenverbrauch (Modus 2) und Backup-Puffer (EM_USOC) = Ladestand bei Beginn.
+ *   Die Batterie entlädt dann nicht, PV-Überschuss lädt weiter.
+ * - Normal: Eigenverbrauch und Backup-Puffer = Normalwert (10 %).
+ *
+ * control.charge / control.discharge werden beim Zurückstellen bewusst NICHT auf 0 gesetzt:
+ * im Eigenverbrauch verfällt der Wert ohnehin, ein zusätzlicher Write wäre unnötig.
+ * Alles wird über Rücklesen abgeglichen: weicht das Gerät ab (z. B. nach dem täglichen
+ * Neustart der Sonnen), wird der Sollzustand erneut geschrieben — mit Mindestabstand.
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
+exports.gentleChargeFactor = gentleChargeFactor;
+exports.directChargePowerW = directChargePowerW;
+exports.estimateChargeMinutes = estimateChargeMinutes;
+exports.planDirectOutputStep = planDirectOutputStep;
+exports.evGridChargeNeedsHold = evGridChargeNeedsHold;
+exports.sonnenPrefixFromStateId = sonnenPrefixFromStateId;
+exports.sonnenDeviceFault = sonnenDeviceFault;
+/** Mindestabstand zwischen zwei Writes auf denselben Datenpunkt. */
+exports.DIRECT_REWRITE_MIN_MS = 30_000;
+/** Nach dem Wiederverbinden der Sonnen erst kurz abwarten, bis die Werte wieder stimmen. */
+exports.DIRECT_RECONNECT_GRACE_MS = 45_000;
+/** Ältere Sonnen-Daten gelten als „nicht erreichbar“. */
+exports.DIRECT_SYNC_MAX_AGE_MS = 120_000;
+/** Untergrenze für den Backup-Puffer — EMS schreibt nie weniger. */
+exports.BACKUP_BUFFER_MIN_PCT = 10;
+/**
+ * Ladekurve „Schonendes Netzladen“ (Anteil der maximalen Ladeleistung je Ladestand).
+ * 0–5 % → 20 %, 5–10 % → 50 %, 10–90 % → 100 %, 90–95 % → 50 %, 95–98 % → 30 %, 98–100 % → 20 %.
+ */
+function gentleChargeFactor(socPct) {
+    if (socPct == null || !Number.isFinite(socPct))
+        return 0.5;
+    if (socPct < 5)
+        return 0.2;
+    if (socPct < 10)
+        return 0.5;
+    if (socPct < 90)
+        return 1;
+    if (socPct < 95)
+        return 0.5;
+    if (socPct < 98)
+        return 0.3;
+    return 0.2;
+}
+/** Ladeleistung (W) für den Ladestand; die maximale Ladeleistung aus dem Admin ist harte Obergrenze. */
+function directChargePowerW(input) {
+    const max = Math.max(0, Math.round(input.maxChargeW));
+    if (max <= 0)
+        return 0;
+    const factor = input.gentle ? gentleChargeFactor(input.socPct) : 1;
+    return Math.min(max, Math.max(100, Math.round((max * factor) / 10) * 10));
+}
+/**
+ * Ladedauer (Minuten) von socFrom bis socTo mit Ladekurve, bei nutzbarer Kapazität capacityKwh.
+ * Rechnet in 1-%-Schritten; Wirkungsgrad optional (Netzseite → Batterie).
+ */
+function estimateChargeMinutes(input) {
+    const from = Math.max(0, Math.min(100, input.socFromPct));
+    const to = Math.max(0, Math.min(100, input.socToPct));
+    if (to <= from || input.capacityKwh <= 0 || input.maxChargeW <= 0)
+        return 0;
+    const eff = input.efficiency && input.efficiency > 0 && input.efficiency <= 1 ? input.efficiency : 1;
+    const kwhPerPct = input.capacityKwh / 100;
+    let minutes = 0;
+    for (let s = Math.floor(from); s < Math.ceil(to); s++) {
+        const w = directChargePowerW({ maxChargeW: input.maxChargeW, socPct: s, gentle: input.gentle });
+        minutes += ((kwhPerPct / eff) / (w / 1000)) * 60;
+    }
+    return Math.round(minutes);
+}
+exports.DIRECT_OUTPUT_INITIAL = {
+    holdBufferPct: null,
+    lastWriteMs: {},
+    liveOwned: false,
+    lastMode: "normal",
+    offlineSinceMs: null,
+    reconnectedAtMs: null,
+};
+function clampBuffer(p, normal) {
+    return Math.max(Math.max(exports.BACKUP_BUFFER_MIN_PCT, 0), Math.min(100, Math.round(Number.isFinite(p) ? p : normal)));
+}
+/**
+ * Reine Ablaufentscheidung: welcher Write ist jetzt nötig, damit das Gerät dem Sollzustand entspricht?
+ * Pro Aufruf höchstens ein Write — Reihenfolge immer erst Modus, dann Wert.
+ */
+function planDirectOutputStep(desiredIn, actual, cfg, state, nowMs) {
+    const next = { ...state, lastWriteMs: { ...state.lastWriteMs } };
+    let restartEpisode = null;
+    // Erreichbarkeit / Neustart der Sonnen.
+    if (!actual.reachable) {
+        if (next.offlineSinceMs == null)
+            next.offlineSinceMs = nowMs;
+        return { writes: [], next, noteDe: "Sonnen nicht erreichbar (z. B. täglicher Neustart) — EMS schreibt nichts.", restartEpisode };
+    }
+    if (next.offlineSinceMs != null) {
+        restartEpisode = { startMs: next.offlineSinceMs, endMs: nowMs };
+        next.offlineSinceMs = null;
+        next.reconnectedAtMs = nowMs;
+    }
+    if (next.reconnectedAtMs != null && nowMs - next.reconnectedAtMs < exports.DIRECT_RECONNECT_GRACE_MS) {
+        return { writes: [], next, noteDe: "Sonnen wieder erreichbar — kurze Wartezeit, dann Abgleich.", restartEpisode };
+    }
+    const normalBuffer = clampBuffer(cfg.normalBackupBufferPct, exports.BACKUP_BUFFER_MIN_PCT);
+    // Bei Störung nur noch zurück in den Eigenverbrauch, kein Laden, kein Halten.
+    const desired = actual.deviceFault
+        ? { mode: "normal", chargeW: 0, reasonDe: "Störung an der Batterie — nur Eigenverbrauch." }
+        : desiredIn;
+    // Halte-Puffer beim Eintritt festlegen, beim Verlassen vergessen.
+    if (desired.mode === "hold") {
+        if (next.holdBufferPct == null || state.lastMode !== "hold") {
+            next.holdBufferPct = clampBuffer(actual.socPct ?? normalBuffer, normalBuffer);
+        }
+    }
+    else {
+        next.holdBufferPct = null;
+    }
+    next.lastMode = desired.mode;
+    const canWrite = (kind) => {
+        const last = next.lastWriteMs[kind];
+        return last == null || nowMs - last >= exports.DIRECT_REWRITE_MIN_MS;
+    };
+    const write = (kind, value, noteDe) => {
+        next.lastWriteMs[kind] = nowMs;
+        return { writes: [{ kind, value }], next, noteDe, restartEpisode };
+    };
+    const wait = (noteDe) => ({ writes: [], next, noteDe, restartEpisode });
+    if (desired.mode === "charge") {
+        if (actual.modeValue !== cfg.manualModeValue) {
+            return canWrite("operating_mode")
+                ? write("operating_mode", cfg.manualModeValue, "Netzladen: Sonnen auf Handbetrieb stellen.")
+                : wait("Netzladen: warte auf Bestätigung Handbetrieb.");
+        }
+        const w = Math.max(0, Math.round(desired.chargeW));
+        if (actual.chargeSetpointW == null || Math.abs(actual.chargeSetpointW - w) >= 1) {
+            return canWrite("charge_power")
+                ? write("charge_power", w, `Netzladen mit ${w} W.`)
+                : wait(`Netzladen: warte auf Bestätigung ${w} W.`);
+        }
+        return wait(`Netzladen läuft mit ${w} W.`);
+    }
+    // hold / normal: immer Eigenverbrauch.
+    if (actual.modeValue !== cfg.selfModeValue) {
+        return canWrite("operating_mode")
+            ? write("operating_mode", cfg.selfModeValue, "Sonnen zurück auf Eigenverbrauch.")
+            : wait("Warte auf Bestätigung Eigenverbrauch.");
+    }
+    const buffer = desired.mode === "hold" ? (next.holdBufferPct ?? normalBuffer) : normalBuffer;
+    if (actual.backupBufferPct == null || Math.round(actual.backupBufferPct) !== buffer) {
+        return canWrite("backup_buffer")
+            ? write("backup_buffer", buffer, desired.mode === "hold" ? `Halten: Backup-Puffer auf ${buffer} %.` : `Backup-Puffer zurück auf ${buffer} %.`)
+            : wait(`Warte auf Bestätigung Backup-Puffer ${buffer} %.`);
+    }
+    return wait(desired.mode === "hold" ? `Batterie wird gehalten (Puffer ${buffer} %).` : "Normalbetrieb (Eigenverbrauch).");
+}
+/**
+ * Soll die Batterie wegen Schnellladens des Autos aus dem Netz gehalten werden?
+ * Nur wenn das Auto wirklich lädt und der Konflikt Netzladen betrifft (jetzt-Modus, Boost,
+ * Tibber Grid Rewards / externe Steuerung, EMS-Netzladen) — PV-Überschussladen bleibt frei.
+ */
+function evGridChargeNeedsHold(input) {
+    if (!input.evConflict)
+        return false;
+    const p = input.evChargePowerW ?? 0;
+    return input.evCharging || p >= 1000;
+}
+/** Sonnen-Instanz (z. B. „sonnen.0“) aus einem gemappten Datenpunkt ableiten. */
+function sonnenPrefixFromStateId(stateId) {
+    const parts = String(stateId ?? "").trim().split(".");
+    return parts.length >= 2 ? `${parts[0]}.${parts[1]}` : "";
+}
+/** Störung aus den Sonnen-Datenpunkten ableiten (unbekannt = keine Störung). */
+function sonnenDeviceFault(input) {
+    const dc = typeof input.dcShutdownReason === "string" ? input.dcShutdownReason.trim() : "";
+    const sys = typeof input.systemStatus === "string" ? input.systemStatus.trim() : "";
+    if (dc && dc.toLowerCase() !== "running")
+        return true;
+    if (sys && sys.toLowerCase() !== "ongrid")
+        return true;
+    return false;
+}

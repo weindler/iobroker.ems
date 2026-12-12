@@ -1,0 +1,99 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const strict_1 = __importDefault(require("node:assert/strict"));
+const node_test_1 = require("node:test");
+const direct_output_1 = require("./direct_output");
+const cfg = { manualModeValue: 1, selfModeValue: 2, normalBackupBufferPct: 10 };
+const base = {
+    modeValue: 2,
+    chargeSetpointW: 2377,
+    backupBufferPct: 10,
+    socPct: 50,
+    reachable: true,
+    deviceFault: false,
+};
+(0, node_test_1.describe)("Ladekurve", () => {
+    (0, node_test_1.it)("Stufen wie im alten Skript", () => {
+        strict_1.default.deepEqual([0, 4, 5, 9, 10, 50, 89, 90, 94, 95, 97, 98, 100].map(direct_output_1.gentleChargeFactor), [0.2, 0.2, 0.5, 0.5, 1, 1, 1, 0.5, 0.5, 0.3, 0.3, 0.2, 0.2]);
+    });
+    (0, node_test_1.it)("maximale Ladeleistung ist harte Obergrenze", () => {
+        strict_1.default.equal((0, direct_output_1.directChargePowerW)({ maxChargeW: 4200, socPct: 50, gentle: true }), 4200);
+        strict_1.default.equal((0, direct_output_1.directChargePowerW)({ maxChargeW: 4200, socPct: 96, gentle: true }), 1260);
+        strict_1.default.equal((0, direct_output_1.directChargePowerW)({ maxChargeW: 4200, socPct: 99, gentle: false }), 4200);
+        strict_1.default.equal((0, direct_output_1.directChargePowerW)({ maxChargeW: 0, socPct: 50, gentle: true }), 0);
+    });
+    (0, node_test_1.it)("Ladedauer mit Kurve ist länger als ohne", () => {
+        const a = (0, direct_output_1.estimateChargeMinutes)({ socFromPct: 10, socToPct: 100, capacityKwh: 9.4, maxChargeW: 4200, gentle: true });
+        const b = (0, direct_output_1.estimateChargeMinutes)({ socFromPct: 10, socToPct: 100, capacityKwh: 9.4, maxChargeW: 4200, gentle: false });
+        strict_1.default.ok(a > b, `${a} > ${b}`);
+        strict_1.default.ok(b >= 115 && b <= 125, `ohne Kurve ~121 min, ist ${b}`);
+    });
+});
+(0, node_test_1.describe)("planDirectOutputStep", () => {
+    (0, node_test_1.it)("Laden: erst Modus, dann Wert", () => {
+        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s1.writes, [{ kind: "operating_mode", value: 1 }]);
+        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, { ...base, modeValue: 1 }, cfg, s1.next, 5000);
+        strict_1.default.deepEqual(s2.writes, [{ kind: "charge_power", value: 4200 }]);
+        const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, { ...base, modeValue: 1, chargeSetpointW: 4200 }, cfg, s2.next, 9000);
+        strict_1.default.deepEqual(s3.writes, []);
+    });
+    (0, node_test_1.it)("Modus wird nicht im Sekundentakt wiederholt", () => {
+        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, s1.next, 2000);
+        strict_1.default.deepEqual(s2.writes, []);
+        const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, s2.next, 1000 + direct_output_1.DIRECT_REWRITE_MIN_MS);
+        strict_1.default.deepEqual(s3.writes, [{ kind: "operating_mode", value: 1 }]);
+    });
+    (0, node_test_1.it)("Halten: Eigenverbrauch und Puffer = Ladestand bei Beginn", () => {
+        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 68 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s1.writes, [{ kind: "backup_buffer", value: 68 }]);
+        // Ladestand steigt durch PV — Puffer bleibt beim Startwert.
+        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 72, backupBufferPct: 68 }, cfg, s1.next, 60_000);
+        strict_1.default.deepEqual(s2.writes, []);
+    });
+    (0, node_test_1.it)("Halten aus Handbetrieb: erst zurück auf Eigenverbrauch", () => {
+        const s = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, modeValue: 1 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s.writes, [{ kind: "operating_mode", value: 2 }]);
+    });
+    (0, node_test_1.it)("Normal: Puffer zurück auf 10 %, Ladewert wird nicht angefasst", () => {
+        const s = (0, direct_output_1.planDirectOutputStep)({ mode: "normal", chargeW: 0, reasonDe: "" }, { ...base, backupBufferPct: 68 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s.writes, [{ kind: "backup_buffer", value: 10 }]);
+        const ok = (0, direct_output_1.planDirectOutputStep)({ mode: "normal", chargeW: 0, reasonDe: "" }, base, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(ok.writes, []);
+    });
+    (0, node_test_1.it)("Puffer nie unter 10 %", () => {
+        const s = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 4, backupBufferPct: 50 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s.writes, [{ kind: "backup_buffer", value: 10 }]);
+    });
+    (0, node_test_1.it)("Sonnen nicht erreichbar: nichts schreiben, danach Wartezeit, dann Abgleich", () => {
+        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, { ...base, reachable: false }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s1.writes, []);
+        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, s1.next, 91_000);
+        strict_1.default.deepEqual(s2.writes, []);
+        strict_1.default.deepEqual(s2.restartEpisode, { startMs: 1000, endMs: 91_000 });
+        const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, s2.next, 91_000 + direct_output_1.DIRECT_RECONNECT_GRACE_MS);
+        strict_1.default.deepEqual(s3.writes, [{ kind: "operating_mode", value: 1 }]);
+    });
+    (0, node_test_1.it)("Störung: kein Laden, zurück auf Eigenverbrauch", () => {
+        const s = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, { ...base, modeValue: 1, deviceFault: true }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s.writes, [{ kind: "operating_mode", value: 2 }]);
+    });
+});
+(0, node_test_1.describe)("Hilfsfunktionen", () => {
+    (0, node_test_1.it)("Halten bei Schnellladen nur, wenn das Auto wirklich lädt", () => {
+        strict_1.default.equal((0, direct_output_1.evGridChargeNeedsHold)({ evConflict: true, evCharging: true, evChargePowerW: 7000 }), true);
+        strict_1.default.equal((0, direct_output_1.evGridChargeNeedsHold)({ evConflict: true, evCharging: false, evChargePowerW: 0 }), false);
+        strict_1.default.equal((0, direct_output_1.evGridChargeNeedsHold)({ evConflict: false, evCharging: true, evChargePowerW: 7000 }), false);
+    });
+    (0, node_test_1.it)("Sonnen-Instanz und Störung", () => {
+        strict_1.default.equal((0, direct_output_1.sonnenPrefixFromStateId)("sonnen.0.configurations.EM_OperatingMode"), "sonnen.0");
+        strict_1.default.equal((0, direct_output_1.sonnenDeviceFault)({ dcShutdownReason: "Running", systemStatus: "OnGrid" }), false);
+        strict_1.default.equal((0, direct_output_1.sonnenDeviceFault)({ dcShutdownReason: "Critical BMS Alarm", systemStatus: "OnGrid" }), true);
+        strict_1.default.equal((0, direct_output_1.sonnenDeviceFault)({ dcShutdownReason: null, systemStatus: "OffGrid" }), true);
+        strict_1.default.equal((0, direct_output_1.sonnenDeviceFault)({ dcShutdownReason: null, systemStatus: null }), false);
+    });
+});

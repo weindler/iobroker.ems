@@ -93,8 +93,19 @@ export interface BatteryConfig {
 	sequence: SonnenSequenceConfig;
 	feedbackTolerance: SonnenFeedbackTolerance;
 	gridBalance: GridBalanceConfig;
-	/** Schreibweg für Laden/Halten: evcc, sobald ein evcc-Modus-State eingetragen ist; sonst Sonnen direkt. */
-	controlPath: "sonnen" | "evcc";
+	/**
+	 * Schreibweg für Laden/Halten:
+	 * - "direct": EMS steuert die Sonnen selbst (Modus, Ladewert, Backup-Puffer) — evcc gibt ab.
+	 * - "evcc": über den evcc-Batteriemodus, sobald ein evcc-Modus-State eingetragen ist.
+	 * - "sonnen": alter Ablauf (Handbetrieb-Sequenz).
+	 */
+	controlPath: "sonnen" | "evcc" | "direct";
+	/** Schonendes Netzladen: Ladekurve nach Ladestand (Schreibweg direkt). */
+	gentleGridCharge: boolean;
+	/** Backup-Puffer im Normalbetrieb (%), mindestens 10. */
+	backupBufferNormalPct: number;
+	/** Datenpunkt Backup-Puffer (leer = aus der Sonnen-Instanz abgeleitet: configurations.EM_USOC). */
+	backupBufferStateId: string;
 	/** Ziel-State zum Setzen des evcc-Batteriemodus (hass.0…select.evcc_battery_mode.select_option); leer = Sonnen direkt. */
 	evccModeSetStateId: string;
 }
@@ -143,7 +154,15 @@ export function batteryConfigFromAdapter(config: unknown): BatteryConfig {
 			absoluteW: intIn(c, "bat_charge_tolerance_w", 500, 0, 10_000),
 			relativePct: intIn(c, "bat_charge_tolerance_pct", 15, 0, 100),
 		},
-		controlPath: str(c, "bat_evcc_mode_set_state").trim() ? "evcc" : "sonnen",
+		controlPath:
+			str(c, "bat_control_path").toLowerCase() === "direct"
+				? "direct"
+				: str(c, "bat_evcc_mode_set_state").trim()
+					? "evcc"
+					: "sonnen",
+		gentleGridCharge: bool(c, "bat_gentle_grid_charge", true),
+		backupBufferNormalPct: intIn(c, "bat_backup_buffer_normal_pct", 10, 10, 100),
+		backupBufferStateId: str(c, "bat_backup_buffer_state"),
 		evccModeSetStateId: str(c, "bat_evcc_mode_set_state").trim(),
 		gridBalance: {
 			enabled: bool(c, "bat_feature_grid_balance_enabled", false),

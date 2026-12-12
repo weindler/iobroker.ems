@@ -10,6 +10,7 @@ const device_write_1 = require("../../device_write");
 const failsafe_common_1 = require("../../failsafe_common");
 const ensure_states_1 = require("./ensure_states");
 const evcc_output_1 = require("./evcc_output");
+const direct_run_1 = require("./direct_run");
 const setpoint_session_1 = require("./runtime/setpoint_session");
 const ADDON_ID = "battery";
 /** Config-Präfix für `failsafeTimeoutsFromConfig` — analog "wb"/"ih". */
@@ -101,6 +102,14 @@ async function runBatteryFailsafeCheck(adapter) {
         return;
     }
     let evccReleased = false;
+    if (config.controlPath === "direct") {
+        try {
+            evccReleased = await (0, direct_run_1.releaseDirectIfOwned)(adapter, config, (0, mapping_1.batteryMappingFromConfig)(adapter.config), "failsafe_ems_unreachable");
+        }
+        catch (e) {
+            adapter.log.error(`battery failsafe direct release failed: ${String(e)}`);
+        }
+    }
     if (config.controlPath === "evcc") {
         try {
             evccReleased = await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(adapter, config.evccModeSetStateId, "failsafe_ems_unreachable");

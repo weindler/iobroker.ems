@@ -38,6 +38,8 @@ const registry_1 = require("./profiles/registry");
 const fsm_1 = require("./runtime/fsm");
 const evcc_output_1 = require("./evcc_output");
 const manual_charge_1 = require("./manual_charge");
+const direct_output_1 = require("./direct_output");
+const direct_run_1 = require("./direct_run");
 const execute_1 = require("./runtime/execute");
 const ownership_1 = require("./runtime/ownership");
 const safety_1 = require("./runtime/safety");
@@ -380,11 +382,13 @@ async function controlTickInner(host) {
         governanceEnabled,
         requiredValues: ["soc", "power"],
     });
-    const foreignManualNow = (0, ownership_1.isForeignManualControl)({
-        currentMode: modeRead.val,
-        manualModeValue: config.sonnenModeValues.manual,
-        ownership: runtime.ownership,
-    });
+    // Schreibweg direkt: den Handbetrieb setzt EMS selbst — das ist keine fremde Steuerung.
+    const foreignManualNow = !(config.controlPath === "direct" && (0, direct_run_1.directLastMode)() === "charge") &&
+        (0, ownership_1.isForeignManualControl)({
+            currentMode: modeRead.val,
+            manualModeValue: config.sonnenModeValues.manual,
+            ownership: runtime.ownership,
+        });
     // Device intent: manual user intent → daily plan → EMS mirror / safe default (Block 5: no winter/legacy planner).
     const resolvedRaw = await host.getStateAsync("user_intent.battery.resolved_json");
     const resolvedIntent = (0, intent_read_1.parseResolvedBatteryIntentJson)(resolvedRaw?.val);
@@ -588,7 +592,8 @@ async function controlTickInner(host) {
         holdPlanned ||
         evConflict.conflict ||
         foreignManualNow ||
-        runtime.ownership.active;
+        runtime.ownership.active ||
+        (config.controlPath === "direct" && (0, direct_run_1.directOutputBusy)());
     const emsBatteryIntentActive = Boolean(fromManual
         ? wantsCharge
         : deviceIntent.source === "price_bridge"
@@ -692,7 +697,7 @@ async function controlTickInner(host) {
         sequence: config.sequence,
         tolerance: config.feedbackTolerance,
         gridBalanceActive: controller === "grid_balance",
-        simulateFeedback: !effectiveLive || config.controlPath === "evcc",
+        simulateFeedback: !effectiveLive || config.controlPath !== "sonnen",
         stopDisposition,
         forceZeroSetpointWrite: stopDisposition === "release_zero" ? forceZeroSetpointWrite : undefined,
     };
@@ -748,7 +753,7 @@ async function controlTickInner(host) {
             reason: `fsm:${runtime.state}`,
             expectedFeedback: w.expectedFeedback,
             // Schreibweg evcc: Sonnen-Writes der Ladesequenz nur simulieren; EMS schreibt den evcc-Batteriemodus.
-            dryrun: !effectiveLive || config.controlPath === "evcc",
+            dryrun: !effectiveLive || config.controlPath !== "sonnen",
             numericTolerance: w.kind === "operating_mode" ? 0 : config.feedbackTolerance.absoluteW,
             gate: { ...gate, targetMappingConfigured: stateId.length > 0 },
         });
@@ -771,6 +776,78 @@ async function controlTickInner(host) {
     }
     // Schreibweg evcc: Batteriemodus (hold/charge/normal) über evcc setzen, nie parallel zur Sonnen-Sequenz.
     await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.path, config.controlPath);
+    if (config.controlPath === "direct") {
+        const manual = (0, manual_charge_1.decideManualCharge)({
+            enabled: await readRelBool(host, ensure_states_1.BAT.manual.gridCharge),
+            targetSocPct: await readRelNumber(host, ensure_states_1.BAT.manual.targetSocPct),
+            socPct: snapshot.telemetry.socPct,
+        });
+        if (manual.reset)
+            await host.setStateAsync(ensure_states_1.BAT.manual.gridCharge, { val: false, ack: true });
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.manual.statusDe, manual.statusDe);
+        const soc = snapshot.telemetry.socPct;
+        const evHold = (0, direct_output_1.evGridChargeNeedsHold)({
+            evConflict: evConflict.conflict,
+            evCharging: evccChargingFlag === true,
+            evChargePowerW: evccChargePowerW,
+        });
+        let mode = "normal";
+        let reasonDe;
+        if (manual.charge) {
+            mode = "charge";
+            reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
+        }
+        else if (evHold) {
+            mode = "hold";
+            reasonDe = "Auto lädt aus dem Netz — Hausbatterie wird gehalten.";
+        }
+        else {
+            const d = (0, evcc_output_1.decideEvccBatteryMode)({
+                intent: deviceIntent,
+                externalAuthority: false,
+                socPct: soc,
+                currentlyCharging: (0, direct_run_1.directLastMode)() === "charge",
+            });
+            mode = d.mode === "charge" ? "charge" : d.mode === "hold" ? "hold" : "normal";
+            reasonDe = d.reasonDe.replace(/ — evcc-Modus „[^“]*“\.?/, ".").replace("evcc und Batterie laufen", "Batterie läuft");
+        }
+        const ceiling = snapshot.limits.maxSocPct ?? 100;
+        if (mode === "charge" && soc != null && soc >= ceiling) {
+            mode = "normal";
+            reasonDe = `Obergrenze ${Math.round(ceiling)} % erreicht — kein Netzladen.`;
+        }
+        const chargeW = mode === "charge"
+            ? (0, direct_output_1.directChargePowerW)({
+                maxChargeW: snapshot.limits.maxChargeW ?? 0,
+                socPct: soc,
+                gentle: config.gentleGridCharge,
+            })
+            : 0;
+        if (mode === "charge" && chargeW <= 0) {
+            mode = "normal";
+            reasonDe = "Keine maximale Ladeleistung eingestellt — kein Netzladen.";
+        }
+        const directLive = liveWriteAllowed && !executionOff && governanceEnabled;
+        if (!directLive && (0, direct_run_1.isDirectLiveOwned)()) {
+            await (0, direct_run_1.releaseDirectIfOwned)(host, config, table, "live_left");
+        }
+        const res = await (0, direct_run_1.runDirectOutput)(host, {
+            config,
+            table,
+            desired: { mode, chargeW, reasonDe },
+            socPct: soc,
+            modeValue: modeRead.val,
+            live: directLive,
+            nowMs,
+        });
+        if (res.written) {
+            await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.lastWrittenMode, `${res.written.kind}=${res.written.value}`);
+            await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.lastWriteAt, new Date(nowMs).toISOString());
+        }
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.wouldWrite, res.simulated);
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.desiredMode, mode === "charge" ? `charge ${chargeW} W` : mode);
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_1.BAT.evccOut.reasonDe, `${reasonDe} ${res.step.noteDe}`.trim());
+    }
     if (config.controlPath === "evcc") {
         const recentOwnHold = evccOutState.lastWrittenMode === "hold" && nowMs - evccOutState.lastWriteMs < 90_000;
         const externalAuthority = (evAuthority ?? "").toLowerCase() === "external" ||
@@ -1197,6 +1274,9 @@ async function persist(host, s, x) {
 async function batteryUnloadRestore(host) {
     try {
         const cfg = (0, config_1.batteryConfigFromAdapter)(host.config);
+        if (cfg.controlPath === "direct") {
+            await (0, direct_run_1.releaseDirectIfOwned)(host, cfg, (0, mapping_1.batteryMappingFromConfig)(host.config), "unload");
+        }
         if (cfg.controlPath === "evcc") {
             await (0, evcc_output_1.releaseEvccBatteryModeIfOwned)(host, cfg.evccModeSetStateId, "unload");
         }

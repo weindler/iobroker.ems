@@ -8,6 +8,20 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.132] – 2026-12-12
+
+### Neu
+- Hausbatterie: neuer Schreibweg **„Sonnen direkt“** (Admin → Batterie → „Steuerung der Hausbatterie“). EMS steuert die Sonnen selbst, evcc gibt die Batterie ab (evcc-Optimizer dann ausschalten). Standard bleibt „evcc-Batteriemodus“, für bestehende Installationen ändert sich ohne Umstellung nichts.
+  - Netzladen: erst Betriebsmodus Manuell, dann Ladeleistung in `control.charge`. Die eingestellte maximale Ladeleistung ist harte Obergrenze. Ziel-SOC und Obergrenze beenden das Laden.
+  - **Schonendes Netzladen** (Haken, Standard an): Ladekurve nach Ladestand (0–5 % → 20 %, 5–10 % → 50 %, 10–90 % → voll, 90–95 % → 50 %, 95–98 % → 30 %, 98–100 % → 20 %).
+  - Halten: Eigenverbrauch und Backup-Puffer (`EM_USOC`) = Ladestand bei Beginn. PV darf weiter laden, die Batterie entlädt nicht. Danach Puffer zurück auf den Normalwert (Einstellung, Standard 10 %, nie darunter).
+  - Lädt das Auto aus dem Netz (Schnellladen, Tibber Grid Rewards), wird die Hausbatterie gehalten. PV-Überschussladen bleibt frei.
+  - Zurückstellen setzt nur Modus und Puffer — `control.charge`/`control.discharge` werden nicht zusätzlich beschrieben.
+  - Abgleich über Rücklesen mit Mindestabstand 30 s. Ist die Sonnen nicht erreichbar (täglicher Neustart), schreibt EMS nichts; nach dem Wiederverbinden 45 s Wartezeit, dann wird der Sollzustand wiederhergestellt. Dauer des Ausfalls steht im Log.
+  - Störung an der Batterie (`dcShutdownReason` ≠ Running oder nicht OnGrid): kein Laden, kein Halten, nur Eigenverbrauch.
+  - Adapter-Stopp, Verlassen von Live und Failsafe: Sonnen zurück auf Eigenverbrauch, Puffer auf Normalwert.
+  - Trockenlauf schreibt nichts auf die Sonnen (Test vorhanden); Status unter `addons.battery.evcc_out.*`.
+
 ## [0.4.131] – 2026-12-11
 
 ### Behoben

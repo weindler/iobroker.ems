@@ -102,15 +102,22 @@ const base = {
 });
 (0, node_test_1.describe)("latchPlanMode (Viertelstunde)", () => {
     const Q = 15 * 60_000;
-    const t0 = Date.UTC(2026, 11, 12, 12, 30); // 13:30 Ortszeit, Viertelstunden-Beginn
-    (0, node_test_1.it)("Halten → Normal mitten in der Viertelstunde wird bis zur nächsten aufgeschoben", () => {
-        const a = (0, direct_output_1.latchPlanMode)(null, t0 + 60_000, { mode: "hold", reasonDe: "Halten." });
-        strict_1.default.equal(a.mode, "hold");
-        const b = (0, direct_output_1.latchPlanMode)(a.latch, t0 + 9 * 60_000, { mode: "normal", reasonDe: "Normal." });
+    const t0 = Date.UTC(2026, 11, 12, 14, 0); // 15:00 Ortszeit, Viertelstunden-Beginn
+    (0, node_test_1.it)("erster Wechsel in der Viertelstunde gilt sofort, auch wenn der Plan ihn spät meldet", () => {
+        const a = (0, direct_output_1.latchPlanMode)(null, t0 + 10_000, { mode: "normal", reasonDe: "Normal." });
+        strict_1.default.equal(a.mode, "normal");
+        // Plan meldet das Halten 15:00–15:15 erst um 15:02 → muss sofort halten.
+        const b = (0, direct_output_1.latchPlanMode)(a.latch, t0 + 2 * 60_000, { mode: "hold", reasonDe: "Halten." });
         strict_1.default.equal(b.mode, "hold");
-        strict_1.default.match(b.reasonDe, /nächsten Viertelstunde \(13:45 Uhr\)/);
-        const c = (0, direct_output_1.latchPlanMode)(b.latch, t0 + Q + 5_000, { mode: "normal", reasonDe: "Normal." });
-        strict_1.default.equal(c.mode, "normal");
+    });
+    (0, node_test_1.it)("zweiter Wechsel in derselben Viertelstunde wird bis zur nächsten aufgeschoben", () => {
+        const a = (0, direct_output_1.latchPlanMode)(null, t0 + 10_000, { mode: "normal", reasonDe: "Normal." });
+        const b = (0, direct_output_1.latchPlanMode)(a.latch, t0 + 60_000, { mode: "hold", reasonDe: "Halten." });
+        const c = (0, direct_output_1.latchPlanMode)(b.latch, t0 + 9 * 60_000, { mode: "normal", reasonDe: "Normal." });
+        strict_1.default.equal(c.mode, "hold");
+        strict_1.default.match(c.reasonDe, /nächsten Viertelstunde \(15:15 Uhr\)/);
+        const d = (0, direct_output_1.latchPlanMode)(c.latch, t0 + Q + 5_000, { mode: "normal", reasonDe: "Normal." });
+        strict_1.default.equal(d.mode, "normal");
     });
     (0, node_test_1.it)("Laden beginnt und endet sofort", () => {
         const a = (0, direct_output_1.latchPlanMode)(null, t0 + 60_000, { mode: "charge", reasonDe: "Laden." });

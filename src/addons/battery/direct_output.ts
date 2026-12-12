@@ -266,12 +266,18 @@ export function sonnenDeviceFault(input: { dcShutdownReason: unknown; systemStat
 /** Tibber-Preise wechseln viertelstündlich — Halten/Normal soll höchstens einmal je Viertelstunde wechseln. */
 export const PLAN_MODE_SLOT_MS = 15 * 60_000;
 
-export type PlanModeLatch = { slot: number; mode: DirectBatteryMode; reasonDe: string };
+export type PlanModeLatch = {
+	mode: DirectBatteryMode;
+	reasonDe: string;
+	/** Viertelstunde des letzten echten Wechsels (-1 = noch keiner). */
+	changedSlot: number;
+};
 
 /**
- * Plan-Modus zur Viertelstunde einrasten: Ein Wechsel zwischen „hold“ und „normal“ innerhalb
- * derselben Viertelstunde wird bis zum nächsten Viertelstunden-Beginn aufgeschoben. Laden
- * beginnt oder endet sofort (Ziel-SOC, Obergrenze), damit nie überladen wird.
+ * Höchstens ein Wechsel zwischen „hold“ und „normal“ je Viertelstunde (Tibber-Raster). Der erste
+ * Wechsel in einer Viertelstunde gilt sofort — auch wenn der Plan ihn erst ein paar Minuten nach
+ * Viertelstunden-Beginn meldet. Erst ein zweiter Wechsel in derselben Viertelstunde wird bis zur
+ * nächsten aufgeschoben. Laden beginnt oder endet sofort (Ziel-SOC, Obergrenze).
  */
 export function latchPlanMode(
 	prev: PlanModeLatch | null,
@@ -280,13 +286,13 @@ export function latchPlanMode(
 ): { mode: DirectBatteryMode; reasonDe: string; latch: PlanModeLatch } {
 	const slot = Math.floor(nowMs / PLAN_MODE_SLOT_MS);
 	const holdNormal = (m: DirectBatteryMode) => m === "hold" || m === "normal";
-	if (
-		prev &&
-		prev.slot === slot &&
-		prev.mode !== wanted.mode &&
-		holdNormal(prev.mode) &&
-		holdNormal(wanted.mode)
-	) {
+	if (!prev) {
+		return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: -1 } };
+	}
+	if (prev.mode === wanted.mode) {
+		return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: prev.changedSlot } };
+	}
+	if (holdNormal(prev.mode) && holdNormal(wanted.mode) && prev.changedSlot === slot) {
 		const nextMs = (slot + 1) * PLAN_MODE_SLOT_MS;
 		const hm = new Date(nextMs).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
 		return {
@@ -295,6 +301,5 @@ export function latchPlanMode(
 			latch: prev,
 		};
 	}
-	const latch = { slot, mode: wanted.mode, reasonDe: wanted.reasonDe };
-	return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch };
+	return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: slot } };
 }

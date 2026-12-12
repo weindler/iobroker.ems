@@ -160,15 +160,22 @@ describe("Hilfsfunktionen", () => {
 
 describe("latchPlanMode (Viertelstunde)", () => {
 	const Q = 15 * 60_000;
-	const t0 = Date.UTC(2026, 11, 12, 12, 30); // 13:30 Ortszeit, Viertelstunden-Beginn
-	it("Halten → Normal mitten in der Viertelstunde wird bis zur nächsten aufgeschoben", () => {
-		const a = latchPlanMode(null, t0 + 60_000, { mode: "hold", reasonDe: "Halten." });
-		assert.equal(a.mode, "hold");
-		const b = latchPlanMode(a.latch, t0 + 9 * 60_000, { mode: "normal", reasonDe: "Normal." });
+	const t0 = Date.UTC(2026, 11, 12, 14, 0); // 15:00 Ortszeit, Viertelstunden-Beginn
+	it("erster Wechsel in der Viertelstunde gilt sofort, auch wenn der Plan ihn spät meldet", () => {
+		const a = latchPlanMode(null, t0 + 10_000, { mode: "normal", reasonDe: "Normal." });
+		assert.equal(a.mode, "normal");
+		// Plan meldet das Halten 15:00–15:15 erst um 15:02 → muss sofort halten.
+		const b = latchPlanMode(a.latch, t0 + 2 * 60_000, { mode: "hold", reasonDe: "Halten." });
 		assert.equal(b.mode, "hold");
-		assert.match(b.reasonDe, /nächsten Viertelstunde \(13:45 Uhr\)/);
-		const c = latchPlanMode(b.latch, t0 + Q + 5_000, { mode: "normal", reasonDe: "Normal." });
-		assert.equal(c.mode, "normal");
+	});
+	it("zweiter Wechsel in derselben Viertelstunde wird bis zur nächsten aufgeschoben", () => {
+		const a = latchPlanMode(null, t0 + 10_000, { mode: "normal", reasonDe: "Normal." });
+		const b = latchPlanMode(a.latch, t0 + 60_000, { mode: "hold", reasonDe: "Halten." });
+		const c = latchPlanMode(b.latch, t0 + 9 * 60_000, { mode: "normal", reasonDe: "Normal." });
+		assert.equal(c.mode, "hold");
+		assert.match(c.reasonDe, /nächsten Viertelstunde \(15:15 Uhr\)/);
+		const d = latchPlanMode(c.latch, t0 + Q + 5_000, { mode: "normal", reasonDe: "Normal." });
+		assert.equal(d.mode, "normal");
 	});
 	it("Laden beginnt und endet sofort", () => {
 		const a = latchPlanMode(null, t0 + 60_000, { mode: "charge", reasonDe: "Laden." });

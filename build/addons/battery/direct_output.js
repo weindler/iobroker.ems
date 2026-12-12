@@ -196,18 +196,21 @@ function sonnenDeviceFault(input) {
 /** Tibber-Preise wechseln viertelstündlich — Halten/Normal soll höchstens einmal je Viertelstunde wechseln. */
 exports.PLAN_MODE_SLOT_MS = 15 * 60_000;
 /**
- * Plan-Modus zur Viertelstunde einrasten: Ein Wechsel zwischen „hold“ und „normal“ innerhalb
- * derselben Viertelstunde wird bis zum nächsten Viertelstunden-Beginn aufgeschoben. Laden
- * beginnt oder endet sofort (Ziel-SOC, Obergrenze), damit nie überladen wird.
+ * Höchstens ein Wechsel zwischen „hold“ und „normal“ je Viertelstunde (Tibber-Raster). Der erste
+ * Wechsel in einer Viertelstunde gilt sofort — auch wenn der Plan ihn erst ein paar Minuten nach
+ * Viertelstunden-Beginn meldet. Erst ein zweiter Wechsel in derselben Viertelstunde wird bis zur
+ * nächsten aufgeschoben. Laden beginnt oder endet sofort (Ziel-SOC, Obergrenze).
  */
 function latchPlanMode(prev, nowMs, wanted) {
     const slot = Math.floor(nowMs / exports.PLAN_MODE_SLOT_MS);
     const holdNormal = (m) => m === "hold" || m === "normal";
-    if (prev &&
-        prev.slot === slot &&
-        prev.mode !== wanted.mode &&
-        holdNormal(prev.mode) &&
-        holdNormal(wanted.mode)) {
+    if (!prev) {
+        return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: -1 } };
+    }
+    if (prev.mode === wanted.mode) {
+        return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: prev.changedSlot } };
+    }
+    if (holdNormal(prev.mode) && holdNormal(wanted.mode) && prev.changedSlot === slot) {
         const nextMs = (slot + 1) * exports.PLAN_MODE_SLOT_MS;
         const hm = new Date(nextMs).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
         return {
@@ -216,6 +219,5 @@ function latchPlanMode(prev, nowMs, wanted) {
             latch: prev,
         };
     }
-    const latch = { slot, mode: wanted.mode, reasonDe: wanted.reasonDe };
-    return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch };
+    return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: slot } };
 }

@@ -1750,56 +1750,6 @@
 					"lg": 6,
 					"xl": 6
 				},
-				"bat_control_path": {
-					"type": "select",
-					"label": "Steuerung der Hausbatterie",
-					"help": "„Sonnen direkt“: EMS stellt Betriebsmodus, Ladeleistung und Backup-Puffer (EM_USOC) selbst — evcc-Optimizer dann ausschalten. „evcc“: wie bisher über den evcc-Batteriemodus. Trockenlauf oder Live bestimmt weiterhin der Modus des Batterie-Addons.",
-					"options": [
-						{ "label": "evcc-Batteriemodus (bisher)", "value": "evcc" },
-						{ "label": "Sonnen direkt (EMS ist alleiniger Herr)", "value": "direct" }
-					],
-					"default": "evcc",
-					"xs": 12,
-					"sm": 12,
-					"md": 6,
-					"lg": 6,
-					"xl": 6
-				},
-				"bat_gentle_grid_charge": {
-					"type": "checkbox",
-					"label": "Schonendes Netzladen",
-					"help": "An: Netzladen mit Ladekurve (0–5 % → 20 %, 5–10 % → 50 %, 10–90 % → volle Leistung, 90–95 % → 50 %, 95–98 % → 30 %, 98–100 % → 20 % der maximalen Ladeleistung). Aus: immer volle eingestellte Leistung. Gilt für „Sonnen direkt“.",
-					"default": true,
-					"xs": 12,
-					"sm": 12,
-					"md": 6,
-					"lg": 6,
-					"xl": 6
-				},
-				"bat_backup_buffer_normal_pct": {
-					"type": "number",
-					"label": "Backup-Puffer im Normalbetrieb (%)",
-					"help": "Wert für EM_USOC im Eigenverbrauch (mindestens 10 %). Beim Halten setzt EMS den Puffer auf den aktuellen Ladestand und danach wieder auf diesen Wert.",
-					"min": 10,
-					"max": 100,
-					"default": 10,
-					"xs": 12,
-					"sm": 12,
-					"md": 6,
-					"lg": 6,
-					"xl": 6
-				},
-				"bat_backup_buffer_state": {
-					"type": "objectId",
-					"label": "Backup-Puffer Datenpunkt (optional)",
-					"help": "Leer: wird aus der Sonnen-Instanz abgeleitet (sonnen.0.configurations.EM_USOC).",
-					"types": ["state"],
-					"xs": 12,
-					"sm": 12,
-					"md": 6,
-					"lg": 6,
-					"xl": 6
-				},
 				"bat_evcc_mode_set_state": {
 					"type": "objectId",
 					"label": "Batteriemodus setzen (hass.0…select.evcc_battery_mode.select_option)",
@@ -2395,6 +2345,75 @@
 					"md": 3,
 					"lg": 3,
 					"xl": 3
+				},
+				"hBatControlPath": {
+					"type": "header",
+					"size": 2,
+					"text": "Steuerung der Hausbatterie",
+					"xs": 12,
+					"sm": 12,
+					"md": 12,
+					"lg": 12,
+					"xl": 12
+				},
+				"helpBatControlPath": {
+					"type": "staticText",
+					"text": "„Sonnen direkt“: EMS stellt Betriebsmodus, Ladeleistung und Backup-Puffer selbst (evcc-Optimizer dann ausschalten). „evcc-Batteriemodus“: wie bisher über evcc (Feld im Reiter Wallbox). Trockenlauf oder Live bestimmt weiterhin der Modus oben.",
+					"xs": 12,
+					"sm": 12,
+					"md": 12,
+					"lg": 12,
+					"xl": 12
+				},
+				"bat_control_path": {
+					"type": "select",
+					"label": "Steuerung der Hausbatterie",
+					"help": "„Sonnen direkt“: EMS stellt Betriebsmodus, Ladeleistung und Backup-Puffer (EM_USOC) selbst — evcc-Optimizer dann ausschalten. „evcc“: wie bisher über den evcc-Batteriemodus. Trockenlauf oder Live bestimmt weiterhin der Modus des Batterie-Addons.",
+					"options": [
+						{ "label": "evcc-Batteriemodus (bisher)", "value": "evcc" },
+						{ "label": "Sonnen direkt (EMS ist alleiniger Herr)", "value": "direct" }
+					],
+					"default": "evcc",
+					"xs": 12,
+					"sm": 12,
+					"md": 6,
+					"lg": 6,
+					"xl": 6
+				},
+				"bat_gentle_grid_charge": {
+					"type": "checkbox",
+					"label": "Schonendes Netzladen",
+					"help": "An: Netzladen mit Ladekurve (0–5 % → 20 %, 5–10 % → 50 %, 10–90 % → volle Leistung, 90–95 % → 50 %, 95–98 % → 30 %, 98–100 % → 20 % der maximalen Ladeleistung). Aus: immer volle eingestellte Leistung. Gilt für „Sonnen direkt“.",
+					"default": true,
+					"xs": 12,
+					"sm": 12,
+					"md": 6,
+					"lg": 6,
+					"xl": 6
+				},
+				"bat_backup_buffer_normal_pct": {
+					"type": "number",
+					"label": "Backup-Puffer im Normalbetrieb (%)",
+					"help": "Wert für EM_USOC im Eigenverbrauch (mindestens 10 %). Beim Halten setzt EMS den Puffer auf den aktuellen Ladestand und danach wieder auf diesen Wert.",
+					"min": 10,
+					"max": 100,
+					"default": 10,
+					"xs": 12,
+					"sm": 12,
+					"md": 6,
+					"lg": 6,
+					"xl": 6
+				},
+				"bat_backup_buffer_state": {
+					"type": "objectId",
+					"label": "Backup-Puffer Datenpunkt (optional)",
+					"help": "Leer: wird aus der Sonnen-Instanz abgeleitet (sonnen.0.configurations.EM_USOC).",
+					"types": ["state"],
+					"xs": 12,
+					"sm": 12,
+					"md": 6,
+					"lg": 6,
+					"xl": 6
 				},
 				"hBatSonnen": {
 					"type": "header",

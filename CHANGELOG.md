@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+## [0.4.138] – 2026-12-12
+
+### Geändert
+- Admin: „Steuerung der Hausbatterie“ (Sonnen direkt / evcc), „Schonendes Netzladen“ und Backup-Puffer stehen jetzt im Reiter **Batterie / Sonnen** (eigener Abschnitt vor „Sonnen-EM-Mapping“) statt versehentlich im Reiter Wallbox.
+
 ## [0.4.137] – 2026-12-12
 
 ### Geändert

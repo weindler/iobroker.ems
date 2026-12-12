@@ -21,6 +21,14 @@ function host(sent, withSend = true) {
         await (0, index_1.sendPush)(host(sent), "pushover.0", { title: "T", message: "M", priority: 0 });
         strict_1.default.deepEqual(sent, [["pushover.0", { message: "M", title: "T", priority: 0 }]]);
     });
+    (0, node_test_1.it)("Telegram bekommt text mit HTML-Titel statt message", async () => {
+        const sent = [];
+        await (0, index_1.sendPush)(host(sent), "telegram.0", { title: "EMS · Test", message: "Preis < 30 ct & PV", priority: -1 });
+        strict_1.default.deepEqual(sent, [[
+                "telegram.0",
+                { text: "<b>EMS · Test</b>\nPreis &lt; 30 ct &amp; PV", parse_mode: "HTML", disable_notification: true },
+            ]]);
+    });
     (0, node_test_1.it)("Testnachricht meldet Erfolg und Fehler", async () => {
         const sent = [];
         strict_1.default.equal((await (0, index_1.sendNotifyTest)(host(sent))).ok, true);

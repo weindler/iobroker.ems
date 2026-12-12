@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NOTIFY_LAST_MESSAGE = exports.NOTIFY_STATE_JSON = void 0;
+exports.TELEGRAM_MAX_CHARS = exports.NOTIFY_LAST_MESSAGE = exports.NOTIFY_STATE_JSON = void 0;
 exports.notifyConfigFromAdapter = notifyConfigFromAdapter;
 exports.readNotifySnapshot = readNotifySnapshot;
+exports.pushPayload = pushPayload;
 exports.sendPush = sendPush;
 exports.tickNotify = tickNotify;
 exports.sendNotifyTest = sendNotifyTest;
@@ -120,10 +121,25 @@ async function loadMemory(host) {
         return (0, rules_1.emptyMemory)();
     }
 }
+function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+/** Telegram erlaubt 4096 Zeichen je Nachricht. */
+exports.TELEGRAM_MAX_CHARS = 4096;
+/** Nachricht im Format der Ziel-Instanz: Telegram erwartet `text`, Pushover `message`/`title`. */
+function pushPayload(instance, m) {
+    if (/^telegram\./i.test(instance.trim())) {
+        let text = `<b>${escapeHtml(m.title)}</b>\n${escapeHtml(m.message)}`;
+        if (text.length > exports.TELEGRAM_MAX_CHARS)
+            text = `${text.slice(0, exports.TELEGRAM_MAX_CHARS - 1)}…`;
+        return { text, parse_mode: "HTML", disable_notification: m.priority < 0 };
+    }
+    return { message: m.message, title: m.title, priority: m.priority };
+}
 async function sendPush(host, instance, m) {
     if (!host.sendTo)
         throw new Error("sendTo nicht verfügbar");
-    host.sendTo(instance, { message: m.message, title: m.title, priority: m.priority });
+    host.sendTo(instance, pushPayload(instance, m));
 }
 let lastSendErrorLogMs = 0;
 /** Wird vom EMS-Tick (alle 60 s) aufgerufen. Sendet höchstens die fälligen Meldungen. */
@@ -157,7 +173,7 @@ async function sendNotifyTest(host) {
             message: "Die Verbindung zu den Push-Nachrichten funktioniert.",
             priority: 0,
         });
-        return { ok: true, text: `Testnachricht an ${cfg.instance} übergeben. Kommt nichts an, den Pushover-Adapter prüfen.` };
+        return { ok: true, text: `Testnachricht an ${cfg.instance} übergeben. Kommt nichts an, den Adapter (Pushover/Telegram) prüfen.` };
     }
     catch (e) {
         return { ok: false, text: `Senden an ${cfg.instance} fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}` };

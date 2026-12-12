@@ -127,9 +127,26 @@ async function loadMemory(host: NotifyHost): Promise<NotifyMemory> {
 	}
 }
 
+function escapeHtml(s: string): string {
+	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Telegram erlaubt 4096 Zeichen je Nachricht. */
+export const TELEGRAM_MAX_CHARS = 4096;
+
+/** Nachricht im Format der Ziel-Instanz: Telegram erwartet `text`, Pushover `message`/`title`. */
+export function pushPayload(instance: string, m: Pick<NotifyMessage, "title" | "message" | "priority">): Record<string, unknown> {
+	if (/^telegram\./i.test(instance.trim())) {
+		let text = `<b>${escapeHtml(m.title)}</b>\n${escapeHtml(m.message)}`;
+		if (text.length > TELEGRAM_MAX_CHARS) text = `${text.slice(0, TELEGRAM_MAX_CHARS - 1)}…`;
+		return { text, parse_mode: "HTML", disable_notification: m.priority < 0 };
+	}
+	return { message: m.message, title: m.title, priority: m.priority };
+}
+
 export async function sendPush(host: NotifyHost, instance: string, m: Pick<NotifyMessage, "title" | "message" | "priority">): Promise<void> {
 	if (!host.sendTo) throw new Error("sendTo nicht verfügbar");
-	host.sendTo(instance, { message: m.message, title: m.title, priority: m.priority });
+	host.sendTo(instance, pushPayload(instance, m));
 }
 
 let lastSendErrorLogMs = 0;
@@ -164,7 +181,7 @@ export async function sendNotifyTest(host: NotifyHost): Promise<{ ok: boolean; t
 			message: "Die Verbindung zu den Push-Nachrichten funktioniert.",
 			priority: 0,
 		});
-		return { ok: true, text: `Testnachricht an ${cfg.instance} übergeben. Kommt nichts an, den Pushover-Adapter prüfen.` };
+		return { ok: true, text: `Testnachricht an ${cfg.instance} übergeben. Kommt nichts an, den Adapter (Pushover/Telegram) prüfen.` };
 	} catch (e) {
 		return { ok: false, text: `Senden an ${cfg.instance} fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}` };
 	}

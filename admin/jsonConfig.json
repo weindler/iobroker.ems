@@ -12281,9 +12281,9 @@
 				},
 				"notify_instance": {
 					"type": "text",
-					"label": "Pushover-Instanz",
+					"label": "Nachrichten-Instanz",
 					"default": "pushover.0",
-					"help": "Name der Adapter-Instanz, über die gesendet wird (z. B. pushover.0).",
+					"help": "Adapter-Instanz, über die gesendet wird: pushover.0 oder telegram.0.",
 					"xs": 12,
 					"sm": 6,
 					"md": 4,

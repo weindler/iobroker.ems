@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.findCurrentFifteenMinuteSlot = findCurrentFifteenMinuteSlot;
 exports.findCurrentHouseLoadSlot = findCurrentHouseLoadSlot;
 exports.buildCanonicalQuarterSlots = buildCanonicalQuarterSlots;
+exports.gridLimitFromForecastSlots = gridLimitFromForecastSlots;
 exports.normalizeFeedInCtPerKwh = normalizeFeedInCtPerKwh;
 exports.buildUnifiedInputFromForecastContext = buildUnifiedInputFromForecastContext;
 exports.summarizeUnifiedDayPlanForReason = summarizeUnifiedDayPlanForReason;
@@ -121,6 +122,11 @@ function sourceValueForQuarter(sourceSlots, quarter, read) {
         }
     }
     return selected;
+}
+/** Fallback: kleinste in den Planungs-Slots geführte Netzbezugsgrenze (W) — wenn in den Einstellungen keine eingetragen ist. */
+function gridLimitFromForecastSlots(slots) {
+    const v = slots.map((x) => x.gridMaxImportPowerW).filter((n) => typeof n === "number" && Number.isFinite(n) && n > 0);
+    return v.length ? Math.min(...v) : null;
 }
 function gridImportAllowedForQuarter(sourceSlots, quarter) {
     const quarterBounds = validBounds(quarter);
@@ -476,7 +482,7 @@ function buildUnifiedInputFromForecastContext(ctx) {
         prices: {
             slots: priceSlots,
             source: str(gridD, "source"),
-            gridImportLimitW: ctx.gridImportLimitW ?? null,
+            gridImportLimitW: ctx.gridImportLimitW ?? gridLimitFromForecastSlots(ctx.forecastPlan.slots),
             uncertainty: priceQuality,
             freshness: priceFresh,
         },

@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben (0.4.152)
+- Planer: Auto und Batterie gleichzeitig laden funktionierte nur, solange das Auto noch nicht lud. Sobald das Auto Netzstrom zog, strich der nächste Replan das geplante Batterie-Laden wieder (Planer-Ergebnis „Imp=0“, keine Allokation), die Batterie ging auf Halten. Ursache: Ohne eingetragene Netzbezugsgrenze in den Richtlinien blieb Auto-Netzladen und Batterie-Netzladen getrennt. Jetzt gilt als Grenze ersatzweise die in den Planungs-Slots geführte maximale Netzbezugsleistung (bei dir 30 kW), so dass beide zusammen laden können.
+
 ### Behoben (0.4.151)
 - Batterie (direkte Steuerung): Der Ladebefehl wird nicht mehr zeitgesteuert alle 5 Minuten wiederholt (0.4.150). Stattdessen zählt der Zeitstempel von `control.charge`: Der Befehl gilt nur, wenn er neuer ist als der letzte Moduswechsel und der letzte Sonnen-Neustart; sonst wird er einmal neu gesendet. Ein alter Wert vom letzten Laden (z. B. 4200 W von gestern) gilt damit nicht mehr als gesetzt.
 

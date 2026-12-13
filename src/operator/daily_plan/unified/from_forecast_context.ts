@@ -141,6 +141,12 @@ function sourceValueForQuarter<T>(
 	return selected;
 }
 
+/** Fallback: kleinste in den Planungs-Slots geführte Netzbezugsgrenze (W) — wenn in den Einstellungen keine eingetragen ist. */
+export function gridLimitFromForecastSlots(slots: ForecastPlanSlot[]): number | null {
+	const v = slots.map((x) => x.gridMaxImportPowerW).filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n > 0);
+	return v.length ? Math.min(...v) : null;
+}
+
 function gridImportAllowedForQuarter(sourceSlots: ForecastPlanSlot[], quarter: SlotWindow): boolean {
 	const quarterBounds = validBounds(quarter);
 	if (!quarterBounds) return true;
@@ -607,7 +613,7 @@ export function buildUnifiedInputFromForecastContext(ctx: UnifiedForecastContext
 		prices: {
 			slots: priceSlots,
 			source: str(gridD, "source") as UnifiedDayPlannerInput["prices"]["source"],
-			gridImportLimitW: ctx.gridImportLimitW ?? null,
+			gridImportLimitW: ctx.gridImportLimitW ?? gridLimitFromForecastSlots(ctx.forecastPlan.slots),
 			uncertainty: priceQuality,
 			freshness: priceFresh,
 		},

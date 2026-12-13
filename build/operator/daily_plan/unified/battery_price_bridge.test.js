@@ -237,3 +237,11 @@ function fixture() {
         strict_1.default.ok(r.maxKwh <= 22000 * 0.25 / 1000 + 0.01, `Grenze eingehalten: ${r.maxKwh}`);
     });
 });
+const from_forecast_context_1 = require("./from_forecast_context");
+(0, node_test_1.describe)("Netzbezugsgrenze aus den Planungs-Slots", () => {
+    (0, node_test_1.it)("nimmt die kleinste geführte Grenze, ignoriert leere Werte", () => {
+        const slots = [{ gridMaxImportPowerW: null }, { gridMaxImportPowerW: 30000 }, { gridMaxImportPowerW: 22000 }];
+        strict_1.default.equal((0, from_forecast_context_1.gridLimitFromForecastSlots)(slots), 22000);
+        strict_1.default.equal((0, from_forecast_context_1.gridLimitFromForecastSlots)([{ gridMaxImportPowerW: null }]), null);
+    });
+});

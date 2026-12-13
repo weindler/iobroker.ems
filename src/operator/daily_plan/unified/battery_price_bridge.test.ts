@@ -233,3 +233,12 @@ describe("Auto und Batterie gleichzeitig am Netz", () => {
 		assert.ok(r.maxKwh <= 22000 * 0.25 / 1000 + 0.01, `Grenze eingehalten: ${r.maxKwh}`);
 	});
 });
+
+import { gridLimitFromForecastSlots } from "./from_forecast_context";
+describe("Netzbezugsgrenze aus den Planungs-Slots", () => {
+	it("nimmt die kleinste geführte Grenze, ignoriert leere Werte", () => {
+		const slots = [{ gridMaxImportPowerW: null }, { gridMaxImportPowerW: 30000 }, { gridMaxImportPowerW: 22000 }] as unknown as Parameters<typeof gridLimitFromForecastSlots>[0];
+		assert.equal(gridLimitFromForecastSlots(slots), 22000);
+		assert.equal(gridLimitFromForecastSlots([{ gridMaxImportPowerW: null }] as unknown as Parameters<typeof gridLimitFromForecastSlots>[0]), null);
+	});
+});

@@ -997,6 +997,13 @@ export async function runDailyPlanTick(
 	const probeInput = buildUnifiedInputFromForecastContext({
 		now,
 		timezone,
+		gridImportLimitW: (() => {
+			const l = [
+				policyNumber(effectivePolicy, "maxGridImportW") ?? adminPolicy.maxGridImportW,
+				policyNumber(effectivePolicy, "houseFuseLimitW") ?? adminPolicy.houseFuseLimitW,
+			].filter((v): v is number => typeof v === "number" && v > 0);
+			return l.length ? Math.min(...l) : null;
+		})(),
 		globalMode: plan.globalMode,
 		forecastPlan,
 		bufferTempC: asNum(bufferSt?.val),
@@ -1184,6 +1191,13 @@ export async function runDailyPlanTick(
 			const unifiedInputFinal = buildUnifiedInputFromForecastContext({
 				now,
 				timezone,
+				gridImportLimitW: (() => {
+					const l = [
+						policyNumber(effectivePolicy, "maxGridImportW") ?? adminPolicy.maxGridImportW,
+						policyNumber(effectivePolicy, "houseFuseLimitW") ?? adminPolicy.houseFuseLimitW,
+					].filter((v): v is number => typeof v === "number" && v > 0);
+					return l.length ? Math.min(...l) : null;
+				})(),
 				globalMode: plan.globalMode,
 				forecastPlan,
 				bufferTempC: asNum(bufferSt?.val),

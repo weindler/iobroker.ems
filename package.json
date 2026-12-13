@@ -1,6 +1,6 @@
 {
 	"name": "iobroker.ems",
-	"version": "0.4.148",
+	"version": "0.4.149",
 	"description": "EMS-Light ioBroker adapter — energy management with learning, policies, and safe dryrun/live execution",
 	"author": {
 		"name": "weindler"

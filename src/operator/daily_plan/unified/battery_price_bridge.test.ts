@@ -178,3 +178,58 @@ describe("Preisbrücke: Ladekurve und Mindestvorteil", () => {
 		assert.equal(d.gridEnergyKwh, 0);
 	});
 });
+
+describe("Auto und Batterie gleichzeitig am Netz", () => {
+	function build(limitW: number | null) {
+		const f = fixture();
+		const base = golden002Input();
+		const slots = f.slots.map(s => ({ startIso: s.startIso, endIso: s.endIso }));
+		const input = {
+			...base,
+			time: { ...base.time, nowIso: new Date(f.nowMs).toISOString(), horizonStartIso: slots[0]!.startIso,
+				horizonEndIso: slots.at(-1)!.endIso, slots },
+			pv: { ...base.pv, slots: f.slots.map(s => ({ slot: { startIso: s.startIso, endIso: s.endIso },
+				energyKwh: s.pvKwh, forecastPowerW: s.pvKwh! * 4000, observedPowerW: null })) },
+			houseLoad: { ...base.houseLoad, slots: f.slots.map(s => ({ slot: { startIso: s.startIso, endIso: s.endIso },
+				energyKwh: s.houseKwh, forecastPowerW: s.houseKwh! * 4000, observedPowerW: null })) },
+			prices: { ...base.prices, source: "dynamic_tariff" as const, gridImportLimitW: limitW,
+				slots: f.slots.map(s => ({ slot: { startIso: s.startIso, endIso: s.endIso },
+					importCtPerKwh: s.importCt, exportCtPerKwh: 9, gridImportAllowed: true })) },
+			battery: { ...base.battery, socPct: 20, nightReserveKwh: 3.2, wearCtPerKwh: 5,
+				chargeEfficiency: 0.95, dischargeEfficiency: 0.95, requiredChargeEnergyKwh: null },
+			wallbox: {
+				connectedNow: true,
+				presenceWindows: [{ available: true, status: "available", source: "explicit", hard: true,
+					startIso: slots[0]!.startIso, endIso: slots.at(-1)!.endIso }],
+				presenceHardConstraint: true, vehicleProfileId: "ford_explorer", vehicleSocPct: 35, socSource: "direct",
+				fallbackEnergyNeedKwh: null, vehicleCapacityKwh: 79, targetSocPct: 80, requiredEnergyKwh: 20,
+				deadlineIso: "2026-11-09T16:00:00.000Z", energyGoalHard: true, minChargePowerW: 1380,
+				maxChargePowerW: 11000, chargeLossFactor: 1.05, evccExecutionMaster: true, evccChargeMode: "now",
+				batteryHoldRequested: true, uncertainty: base.pv.uncertainty, freshness: base.pv.freshness,
+			},
+		};
+		return allocateUnifiedDayPlan(input as unknown as Parameters<typeof allocateUnifiedDayPlan>[0]);
+	}
+	function sameSlot(plan: ReturnType<typeof build>): { n: number; maxKwh: number } {
+		const per = new Map<string, { wb: number; bat: number }>();
+		for (const a of plan.allocations) {
+			if (a.energySource !== "grid" && a.energySource !== "mixed") continue;
+			if (a.kind !== "wallbox" && a.kind !== "battery_charge") continue;
+			const e = per.get(a.slot.startIso) ?? { wb: 0, bat: 0 };
+			if (a.kind === "wallbox") e.wb += a.allocatedEnergyKwh; else e.bat += a.allocatedEnergyKwh;
+			per.set(a.slot.startIso, e);
+		}
+		const both = [...per.values()].filter(e => e.wb > 0.01 && e.bat > 0.01);
+		return { n: both.length, maxKwh: Math.max(0, ...both.map(e => e.wb + e.bat)) };
+	}
+	it("ohne eingestellte Grenze nie im selben Zeitfenster", () => {
+		assert.equal(sameSlot(build(null)).n, 0);
+	});
+	it("mit Grenze laden Auto und Batterie gemeinsam, ohne die Grenze zu überschreiten", () => {
+		const plan = build(22000);
+		const r = sameSlot(plan);
+		assert.ok(plan.batteryPriceBridge?.usable, "Preisbrücke trotz Fahrzeug-Hold aktiv");
+		assert.ok(r.n > 0, "gleichzeitiges Laden geplant");
+		assert.ok(r.maxKwh <= 22000 * 0.25 / 1000 + 0.01, `Grenze eingehalten: ${r.maxKwh}`);
+	});
+});

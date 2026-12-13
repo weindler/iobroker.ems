@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben (0.4.149)
+- Planer: Auto und Batterie dürfen im selben Zeitfenster aus dem Netz laden. Bisher schloss der Planer das gegenseitig aus (Auto hat Netzstrom reserviert → Batterie sperrt). Jetzt gilt die in den Einstellungen eingetragene maximale Netzbezugsleistung (kleinere von Hausanschluss- und Netzimport-Grenze): Die Batterie bekommt in jeder Viertelstunde nur, was nach Auto und Haus noch unter der Grenze bleibt. Ist keine Grenze eingetragen, bleibt es getrennt (sicherer Standard). Neuer Test mit Auto-Hold + Preisbrücke prüft das Zusammenladen und die Einhaltung der Grenze.
+
 ### Behoben (0.4.148)
 - Planer: Ursache für „Batterie lädt nicht, obwohl Strom heute günstig und morgen teuer ist“. War das Auto angesteckt und der Fahrzeug-Hold aktiv (z. B. Tibber Grid Rewards), schaltete der Planer die Preisbrücke komplett ab und sperrte jedes geplante Laden der Batterie („Imp=0“). Der Fahrzeug-Hold sperrt jetzt nur das Entladen; die Preisbrücke plant Netzladung wie sonst und die direkte Steuerung führt sie zusammen mit der Autoladung aus (0.4.147). Geplantes Netzladen bleibt in Zeitfenstern gesperrt, in denen das Auto bereits Netzstrom reserviert hat.
 

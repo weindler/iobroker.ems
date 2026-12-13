@@ -234,6 +234,8 @@ export type UnifiedForecastContext = {
 	batteryCapacityKwh?: number | null;
 	batterySocObservedAtIso?: string | null;
 	batteryMaxChargePowerW?: number | null;
+	/** Eingestellte maximale Netzbezugsleistung (W), begrenzt Auto + Batterie am Netz. */
+	gridImportLimitW?: number | null;
 	batteryMaxDischargePowerW?: number | null;
 	batteryMinSocPct?: number | null;
 	batteryMaxSocPct?: number | null;
@@ -605,6 +607,7 @@ export function buildUnifiedInputFromForecastContext(ctx: UnifiedForecastContext
 		prices: {
 			slots: priceSlots,
 			source: str(gridD, "source") as UnifiedDayPlannerInput["prices"]["source"],
+			gridImportLimitW: ctx.gridImportLimitW ?? null,
 			uncertainty: priceQuality,
 			freshness: priceFresh,
 		},

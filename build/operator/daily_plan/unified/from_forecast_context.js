@@ -476,6 +476,7 @@ function buildUnifiedInputFromForecastContext(ctx) {
         prices: {
             slots: priceSlots,
             source: str(gridD, "source"),
+            gridImportLimitW: ctx.gridImportLimitW ?? null,
             uncertainty: priceQuality,
             freshness: priceFresh,
         },

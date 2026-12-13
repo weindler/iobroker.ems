@@ -70,6 +70,8 @@ export type UnifiedPriceInput = {
 	slots: UnifiedPriceSlot[];
 	/** Nur dynamic_tariff enthält veröffentlichte Viertelstundenpreise. */
 	source?: "dynamic_tariff" | "price_learning_fallback" | "fixed_tariff" | "none" | null;
+	/** Eingestellte maximale Netzbezugsleistung (kleinere von Hausanschluss und Netzimport-Grenze), W. */
+	gridImportLimitW?: number | null;
 	uncertainty: OperatorDataQuality;
 	freshness: UnifiedDataFreshness;
 };

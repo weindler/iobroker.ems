@@ -287,6 +287,13 @@ function wallboxAllocatedInSlotKwh(out, slotStartIso) {
     }
     return sum;
 }
+/** Netzbezug-Reserve einer Viertelstunde für Batterie-Netzladen neben dem Auto (kWh). */
+function batteryGridHeadroomKwh(state, slot, allocations, slotStartIso) {
+    if (state.gridLimitW == null)
+        return 0;
+    const limitKwh = state.gridLimitW * 0.25 / 1000;
+    return Math.max(0, limitKwh - wallboxGridInSlotKwh(allocations, slotStartIso) - Math.max(0, slot.houseKwh) - batteryGridInSlotKwh(allocations, slotStartIso));
+}
 function wallboxGridInSlotKwh(out, slotStartIso) {
     let sum = 0;
     for (const a of out) {
@@ -921,7 +928,7 @@ function gridSpillCostEur(state, consumer, slotIdx, takeKwh) {
             continue;
         if (!s.gridAllowed || s.importCt == null)
             continue;
-        if (s.evGridReserved && consumer.kind !== "wallbox")
+        if (s.evGridReserved && consumer.kind !== "wallbox" && state.gridLimitW == null)
             continue;
         if (consumer.slotAllowed && !consumer.slotAllowed(s.startIso))
             continue;
@@ -961,7 +968,7 @@ function laterCheapestGridCt(state, consumer, fromSlotIdx) {
             continue;
         if (!s.gridAllowed || s.importCt == null)
             continue;
-        if (s.evGridReserved && consumer.kind !== "wallbox")
+        if (s.evGridReserved && consumer.kind !== "wallbox" && state.gridLimitW == null)
             continue;
         if (consumer.slotAllowed && !consumer.slotAllowed(s.startIso))
             continue;
@@ -1209,7 +1216,7 @@ function scoreCandidate(input, state, candidate, weights) {
         }
     }
     // Fahrzeug-Hold sperrt nur das Entladen, nicht das geplante Laden der Batterie (Auto + Batterie zusammen).
-    if (candidate.source === "grid" && candidate.kind === "battery_charge" && slot.evGridReserved) {
+    if (candidate.source === "grid" && candidate.kind === "battery_charge" && slot.evGridReserved && state.gridLimitW == null) {
         return -Infinity;
     }
     if (candidate.kind === "immersion_heater" &&
@@ -1718,6 +1725,7 @@ function generateCandidatesForConsumer(input, state, consumer, slotIdx, wbPresen
     if (consumer.gridEligible && slot.gridAllowed && slot.importCt !== null) {
         const mutexBattery = consumer.kind === "wallbox" && batteryGridInSlotKwh(allocations, slot.startIso) > exports.EPS;
         const mutexEv = consumer.kind === "battery_charge" &&
+            state.gridLimitW == null &&
             (slot.evGridReserved || wallboxGridInSlotKwh(allocations, slot.startIso) > exports.EPS);
         if (!mutexBattery && !mutexEv)
             sources.push("grid");
@@ -1769,8 +1777,7 @@ function generateCandidatesForConsumer(input, state, consumer, slotIdx, wbPresen
         if (consumer.gridEligible &&
             slot.gridAllowed &&
             slot.importCt !== null &&
-            !slot.evGridReserved &&
-            wallboxGridInSlotKwh(allocations, slot.startIso) <= exports.EPS) {
+            (state.gridLimitW != null || (!slot.evGridReserved && wallboxGridInSlotKwh(allocations, slot.startIso) <= exports.EPS))) {
             sources.push("grid");
         }
     }
@@ -1817,6 +1824,10 @@ function generateCandidatesForConsumer(input, state, consumer, slotIdx, wbPresen
         }
         else {
             take = applyMinPower(take, consumer.minPowerW, take, consumer.remainingKwh);
+        }
+        if (consumer.kind === "battery_charge" && source === "grid" && state.gridLimitW != null &&
+            (slot.evGridReserved || wallboxGridInSlotKwh(allocations, slot.startIso) > exports.EPS)) {
+            take = Math.min(take, batteryGridHeadroomKwh(state, slot, allocations, slot.startIso));
         }
         if (consumer.kind === "battery_charge" && source === "grid" && state.priceBridge?.usable) {
             const alreadyGrid = allocations.filter(a => a.kind === "battery_charge" && a.energySource === "grid")
@@ -1931,6 +1942,7 @@ function applyCandidate(state, candidate, allocations) {
             return false;
         }
         if (candidate.kind === "battery_charge" &&
+            state.gridLimitW == null &&
             (slot.evGridReserved || wallboxGridInSlotKwh(allocations, slot.startIso) > exports.EPS)) {
             return false;
         }
@@ -2276,7 +2288,7 @@ function runScoreBasedAllocation(input, slots, opts) {
                 return { startIso: s.startIso, endIso: s.endIso,
                     pvKwh: s.pvKwh, houseKwh: s.houseKwh, committedKwh: hardBound[i] ?? 0,
                     importCt: s.importCt ?? fc ?? null, forecast: fc !== undefined,
-                    gridAllowed: s.gridAllowed && !s.evGridReserved };
+                    gridAllowed: s.gridAllowed && (!s.evGridReserved || input.prices.gridImportLimitW != null) };
             }),
             nowMs: Date.parse(input.time.nowIso), socPct: bat.socPct,
             capacityKwh: bat.usableCapacityKwh, maxChargePowerW: bat.maxChargePowerW, minSocPct: bat.minSocPct,
@@ -2328,6 +2340,7 @@ function runScoreBasedAllocation(input, slots, opts) {
         consumers,
         nowMs: nowMsPlan,
         batteryHold: wb ? wallboxImmediate(wb) : false,
+        gridLimitW: input.prices.gridImportLimitW != null && input.prices.gridImportLimitW > 0 ? input.prices.gridImportLimitW : null,
         priceBridge: bridge,
         dischargeLiveSupported: bat.dischargeLiveSupported,
         passiveBatteryEnergyAvailable: bat.passiveBatteryEnergyAvailable === true,

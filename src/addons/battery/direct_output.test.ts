@@ -10,6 +10,7 @@ import {
 	gentleChargeFactor,
 	latchPlanMode,
 	planHoldReasonDe,
+	chargeWithEvW,
 	planDirectOutputStep,
 	sonnenDeviceFault,
 	sonnenPrefixFromStateId,
@@ -195,5 +196,17 @@ describe("planHoldReasonDe (Plan sagt Hold → wird geschrieben)", () => {
 	});
 	it("ohne Hold-Signal kein Hold", () => {
 		assert.equal(planHoldReasonDe({ constraintHoldFresh: false, evChargeHold: false, holdPlanned: false }), null);
+	});
+});
+
+describe("chargeWithEvW (Auto + Batterie gleichzeitig am Hausanschluss)", () => {
+	it("kürzt auf den Rest des Hausanschlusses", () => {
+		assert.equal(chargeWithEvW({ chargeW: 4200, evPowerW: 7400, gridLimitW: 11000 }), 2100);
+	});
+	it("ohne Rest kein Laden", () => {
+		assert.equal(chargeWithEvW({ chargeW: 4200, evPowerW: 9500, gridLimitW: 11000 }), 0);
+	});
+	it("ohne bekannte Grenze keine Kürzung", () => {
+		assert.equal(chargeWithEvW({ chargeW: 3000, evPowerW: 7400, gridLimitW: null }), 3000);
 	});
 });

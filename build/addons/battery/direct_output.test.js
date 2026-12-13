@@ -137,3 +137,14 @@ const base = {
         strict_1.default.equal((0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: false, evChargeHold: false, holdPlanned: false }), null);
     });
 });
+(0, node_test_1.describe)("chargeWithEvW (Auto + Batterie gleichzeitig am Hausanschluss)", () => {
+    (0, node_test_1.it)("kürzt auf den Rest des Hausanschlusses", () => {
+        strict_1.default.equal((0, direct_output_1.chargeWithEvW)({ chargeW: 4200, evPowerW: 7400, gridLimitW: 11000 }), 2100);
+    });
+    (0, node_test_1.it)("ohne Rest kein Laden", () => {
+        strict_1.default.equal((0, direct_output_1.chargeWithEvW)({ chargeW: 4200, evPowerW: 9500, gridLimitW: 11000 }), 0);
+    });
+    (0, node_test_1.it)("ohne bekannte Grenze keine Kürzung", () => {
+        strict_1.default.equal((0, direct_output_1.chargeWithEvW)({ chargeW: 3000, evPowerW: 7400, gridLimitW: null }), 3000);
+    });
+});

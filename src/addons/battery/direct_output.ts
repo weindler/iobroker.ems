@@ -264,6 +264,23 @@ export function planHoldReasonDe(input: {
 	return null;
 }
 
+/**
+ * Ladeleistung der Batterie, wenn gleichzeitig das Auto aus dem Netz lädt: begrenzt auf das, was
+ * der Hausanschluss nach Auto und Haus-Reserve noch hergibt. Ohne bekannte Grenze keine Kürzung.
+ * Unter 300 W lohnt sich Laden nicht → 0.
+ */
+export function chargeWithEvW(input: {
+	chargeW: number;
+	evPowerW: number | null;
+	gridLimitW: number | null;
+	houseReserveW?: number;
+}): number {
+	if (input.gridLimitW == null || input.gridLimitW <= 0) return Math.max(0, Math.round(input.chargeW));
+	const free = input.gridLimitW - Math.max(0, input.evPowerW ?? 0) - (input.houseReserveW ?? 1500);
+	const w = Math.min(input.chargeW, Math.floor(free / 10) * 10);
+	return w < 300 ? 0 : Math.max(0, w);
+}
+
 /** Sonnen-Instanz (z. B. „sonnen.0“) aus einem gemappten Datenpunkt ableiten. */
 export function sonnenPrefixFromStateId(stateId: string): string {
 	const parts = String(stateId ?? "").trim().split(".");

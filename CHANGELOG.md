@@ -8,6 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Batterie: Auto laden und Batterie aus dem Netz laden gleichzeitig. Will der Plan die Batterie laden, während das Auto lädt oder auf Grid Rewards wartet, wird trotzdem geladen: Hold sperrt nur das Entladen. Die Ladeleistung wird auf den Rest des Hausanschlusses begrenzt (Hausanschluss- bzw. Netzimport-Grenze minus Autoleistung minus 1500 W Haus-Reserve, unter 300 W kein Laden, dann Hold). Ohne eingestellte Grenze keine Kürzung.
+
 ### Behoben (0.4.146)
 - Batterie (direkte Sonnen-Steuerung): Sagte die Planung oder die Wallbox „Batterie halten“ (Constraint `battery_hold_active`, Wallbox-Hold für EV-Laden wie Tibber Grid Rewards, Hold-Absicht), wurde das nur ausgeführt, wenn das Auto schon wirklich lud. Wartete das Auto auf Grid Rewards, stand EMS auf „Normal“ und die Sonnen entlud ins Haus, obwohl die Planung Hold zeigte. Jetzt wird jedes Hold-Signal sofort an die Sonnen geschrieben (Puffer auf Ladestand, nur nach oben nachgezogen).
 

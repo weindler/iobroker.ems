@@ -1,3 +1,4 @@
+import { globalPolicyConfigFromAdapter } from "../../policy/global/config";
 import { isAddonGovernanceEnabledFromState } from "../governance";
 import {
 	plannerStatusFromDailyPlan,
@@ -69,6 +70,7 @@ import {
 	directChargePowerW,
 	evGridChargeNeedsHold,
 	planHoldReasonDe,
+	chargeWithEvW,
 	latchPlanMode,
 	type DirectBatteryMode,
 	type PlanModeLatch,
@@ -1019,10 +1021,21 @@ async function controlTickInner(host: Host): Promise<void> {
 		});
 		let mode: DirectBatteryMode = "normal";
 		let reasonDe: string;
+		let evChargeShareLimited = false;
 		if (manual.charge) {
 			mode = "charge";
 			reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
 			directPlanLatch = null;
+		} else if (
+			(evHold || planHoldReasonDe({ constraintHoldFresh: holdSignals.constraintHoldFresh, evChargeHold, holdPlanned: holdSignals.holdPlanned }) !== null) &&
+			decideEvccBatteryMode({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: directLastMode() === "charge" }).mode === "charge"
+		) {
+			// Auto lädt/wartet UND der Plan will die Batterie aus dem Netz laden: beides gleichzeitig.
+			// Hold sperrt nur das Entladen — Laden bleibt erlaubt (Leistung begrenzt durch Hausanschluss).
+			directPlanLatch = null;
+			mode = "charge";
+			evChargeShareLimited = true;
+			reasonDe = "Auto lädt, Batterie wird laut Plan trotzdem aus dem Netz geladen.";
 		} else if (evHold) {
 			directPlanLatch = null;
 			mode = "hold";
@@ -1061,7 +1074,7 @@ async function controlTickInner(host: Host): Promise<void> {
 			mode = "normal";
 			reasonDe = `Obergrenze ${Math.round(ceiling)} % erreicht — kein Netzladen.`;
 		}
-		const chargeW =
+		let chargeW =
 			mode === "charge"
 				? directChargePowerW({
 						maxChargeW: snapshot.limits.maxChargeW ?? 0,
@@ -1069,6 +1082,19 @@ async function controlTickInner(host: Host): Promise<void> {
 						gentle: config.gentleGridCharge,
 					})
 				: 0;
+		if (mode === "charge" && evChargeShareLimited) {
+			const gp = globalPolicyConfigFromAdapter(host.config);
+			const limits = [gp.houseFuseLimitW, gp.maxGridImportW].filter((v): v is number => typeof v === "number" && v > 0);
+			chargeW = chargeWithEvW({
+				chargeW,
+				evPowerW: evccChargePowerW,
+				gridLimitW: limits.length ? Math.min(...limits) : null,
+			});
+			if (chargeW <= 0) {
+				mode = "hold";
+				reasonDe = "Auto lädt, für die Batterie bleibt am Hausanschluss nichts übrig — Hausbatterie wird gehalten.";
+			}
+		}
 		if (mode === "charge" && chargeW <= 0) {
 			mode = "normal";
 			reasonDe = "Keine maximale Ladeleistung eingestellt — kein Netzladen.";

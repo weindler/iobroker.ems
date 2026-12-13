@@ -12,12 +12,13 @@ exports.handleBatteryForeignStateChange = handleBatteryForeignStateChange;
 exports.detectForeignOwnershipOnStart = detectForeignOwnershipOnStart;
 exports.runBatteryControlTick = runBatteryControlTick;
 exports.batteryUnloadRestore = batteryUnloadRestore;
+const config_1 = require("../../policy/global/config");
 const governance_1 = require("../governance");
 const runtime_surface_1 = require("../runtime_surface");
 const ems_activity_1 = require("../../ems_activity");
 const execution_mode_1 = require("../../execution_mode");
 const tree_paths_1 = require("../../tree_paths");
-const config_1 = require("./config");
+const config_2 = require("./config");
 const intent_1 = require("./core/intent");
 const validation_1 = require("./core/validation");
 const diagnostics_1 = require("./diagnostics");
@@ -149,7 +150,7 @@ async function startBatteryModuleRuntime(adapter) {
         await adapter.subscribeStatesAsync(id);
     }
     await detectForeignOwnershipOnStart(host);
-    const config = (0, config_1.batteryConfigFromAdapter)(host.config);
+    const config = (0, config_2.batteryConfigFromAdapter)(host.config);
     const table = (0, mapping_1.batteryMappingFromConfig)(host.config);
     if (config.gridBalance.enabled) {
         await (0, grid_balance_watch_1.setupGridBalanceWatch)(adapter, table);
@@ -276,7 +277,7 @@ async function readRelOptionalBool(host, id) {
 }
 /** Startschutz auch für gezielte Tests des EVCC-Handoffs. */
 async function detectForeignOwnershipOnStart(host) {
-    const config = (0, config_1.batteryConfigFromAdapter)(host.config);
+    const config = (0, config_2.batteryConfigFromAdapter)(host.config);
     if (config.profile !== "sonnen_em")
         return;
     const table = (0, mapping_1.batteryMappingFromConfig)(host.config);
@@ -347,7 +348,7 @@ async function controlTickInner(host) {
         gridBalancePausedByFsm = false;
     }
     const nowMs = Date.now();
-    const config = (0, config_1.batteryConfigFromAdapter)(host.config);
+    const config = (0, config_2.batteryConfigFromAdapter)(host.config);
     const profile = (0, registry_1.getBatteryProfile)(config.profile);
     const table = (0, mapping_1.batteryMappingFromConfig)(host.config);
     const governanceEnabled = await (0, governance_1.isAddonGovernanceEnabledFromState)((id) => host.getStateAsync(id), exports.BATTERY_ADDON_ID);
@@ -825,10 +826,20 @@ async function controlTickInner(host) {
         });
         let mode = "normal";
         let reasonDe;
+        let evChargeShareLimited = false;
         if (manual.charge) {
             mode = "charge";
             reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
             directPlanLatch = null;
+        }
+        else if ((evHold || (0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: holdSignals.constraintHoldFresh, evChargeHold, holdPlanned: holdSignals.holdPlanned }) !== null) &&
+            (0, evcc_output_1.decideEvccBatteryMode)({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: (0, direct_run_1.directLastMode)() === "charge" }).mode === "charge") {
+            // Auto lädt/wartet UND der Plan will die Batterie aus dem Netz laden: beides gleichzeitig.
+            // Hold sperrt nur das Entladen — Laden bleibt erlaubt (Leistung begrenzt durch Hausanschluss).
+            directPlanLatch = null;
+            mode = "charge";
+            evChargeShareLimited = true;
+            reasonDe = "Auto lädt, Batterie wird laut Plan trotzdem aus dem Netz geladen.";
         }
         else if (evHold) {
             directPlanLatch = null;
@@ -868,13 +879,26 @@ async function controlTickInner(host) {
             mode = "normal";
             reasonDe = `Obergrenze ${Math.round(ceiling)} % erreicht — kein Netzladen.`;
         }
-        const chargeW = mode === "charge"
+        let chargeW = mode === "charge"
             ? (0, direct_output_1.directChargePowerW)({
                 maxChargeW: snapshot.limits.maxChargeW ?? 0,
                 socPct: soc,
                 gentle: config.gentleGridCharge,
             })
             : 0;
+        if (mode === "charge" && evChargeShareLimited) {
+            const gp = (0, config_1.globalPolicyConfigFromAdapter)(host.config);
+            const limits = [gp.houseFuseLimitW, gp.maxGridImportW].filter((v) => typeof v === "number" && v > 0);
+            chargeW = (0, direct_output_1.chargeWithEvW)({
+                chargeW,
+                evPowerW: evccChargePowerW,
+                gridLimitW: limits.length ? Math.min(...limits) : null,
+            });
+            if (chargeW <= 0) {
+                mode = "hold";
+                reasonDe = "Auto lädt, für die Batterie bleibt am Hausanschluss nichts übrig — Hausbatterie wird gehalten.";
+            }
+        }
         if (mode === "charge" && chargeW <= 0) {
             mode = "normal";
             reasonDe = "Keine maximale Ladeleistung eingestellt — kein Netzladen.";
@@ -1326,7 +1350,7 @@ async function persist(host, s, x) {
 /** Adapter-Unload: best-effort Safe Restore nur bei aktiver Live-Ownership. */
 async function batteryUnloadRestore(host) {
     try {
-        const cfg = (0, config_1.batteryConfigFromAdapter)(host.config);
+        const cfg = (0, config_2.batteryConfigFromAdapter)(host.config);
         if (cfg.controlPath === "direct") {
             await (0, direct_run_1.releaseDirectIfOwned)(host, cfg, (0, mapping_1.batteryMappingFromConfig)(host.config), "unload");
         }
@@ -1343,7 +1367,7 @@ async function batteryUnloadRestore(host) {
     if (!fsmLive && !setpointLive) {
         return;
     }
-    const config = (0, config_1.batteryConfigFromAdapter)(host.config);
+    const config = (0, config_2.batteryConfigFromAdapter)(host.config);
     const table = (0, mapping_1.batteryMappingFromConfig)(host.config);
     // Unload-Restore ist selbst der Safety-Write-Pfad (Gegenstück zu safetyWrite im Tick) —
     // Fault/Lockout darf ihn nicht blockieren, sonst bleibt die Batterie beim Adapter-Stop

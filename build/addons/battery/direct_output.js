@@ -22,6 +22,7 @@ exports.estimateChargeMinutes = estimateChargeMinutes;
 exports.planDirectOutputStep = planDirectOutputStep;
 exports.evGridChargeNeedsHold = evGridChargeNeedsHold;
 exports.planHoldReasonDe = planHoldReasonDe;
+exports.chargeWithEvW = chargeWithEvW;
 exports.sonnenPrefixFromStateId = sonnenPrefixFromStateId;
 exports.sonnenDeviceFault = sonnenDeviceFault;
 exports.latchPlanMode = latchPlanMode;
@@ -192,6 +193,18 @@ function planHoldReasonDe(input) {
     if (input.holdPlanned)
         return "Plan: Batterie halten — Hausbatterie wird gehalten.";
     return null;
+}
+/**
+ * Ladeleistung der Batterie, wenn gleichzeitig das Auto aus dem Netz lädt: begrenzt auf das, was
+ * der Hausanschluss nach Auto und Haus-Reserve noch hergibt. Ohne bekannte Grenze keine Kürzung.
+ * Unter 300 W lohnt sich Laden nicht → 0.
+ */
+function chargeWithEvW(input) {
+    if (input.gridLimitW == null || input.gridLimitW <= 0)
+        return Math.max(0, Math.round(input.chargeW));
+    const free = input.gridLimitW - Math.max(0, input.evPowerW ?? 0) - (input.houseReserveW ?? 1500);
+    const w = Math.min(input.chargeW, Math.floor(free / 10) * 10);
+    return w < 300 ? 0 : Math.max(0, w);
 }
 /** Sonnen-Instanz (z. B. „sonnen.0“) aus einem gemappten Datenpunkt ableiten. */
 function sonnenPrefixFromStateId(stateId) {

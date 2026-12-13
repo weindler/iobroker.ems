@@ -248,6 +248,22 @@ export function evGridChargeNeedsHold(input: {
 	return input.evCharging || p >= 1000;
 }
 
+/**
+ * Sagt Planung oder Wallbox „Batterie halten“ (Constraint, Wallbox-Hold für EV-Laden wie
+ * Tibber Grid Rewards, Hold-Absicht), muss die direkte Steuerung das auch schreiben — unabhängig
+ * davon, ob das Auto schon lädt. Liefert den Grund oder null (kein Hold).
+ */
+export function planHoldReasonDe(input: {
+	constraintHoldFresh: boolean;
+	evChargeHold: boolean;
+	holdPlanned: boolean;
+}): string | null {
+	if (input.evChargeHold) return "Fahrzeugladung (z. B. Tibber Grid Rewards) vorgesehen — Hausbatterie wird gehalten.";
+	if (input.constraintHoldFresh) return "Plan: Batterie halten — Hausbatterie wird gehalten.";
+	if (input.holdPlanned) return "Plan: Batterie halten — Hausbatterie wird gehalten.";
+	return null;
+}
+
 /** Sonnen-Instanz (z. B. „sonnen.0“) aus einem gemappten Datenpunkt ableiten. */
 export function sonnenPrefixFromStateId(stateId: string): string {
 	const parts = String(stateId ?? "").trim().split(".");

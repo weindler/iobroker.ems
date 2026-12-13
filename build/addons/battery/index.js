@@ -835,6 +835,20 @@ async function controlTickInner(host) {
             mode = "hold";
             reasonDe = "Auto lädt aus dem Netz — Hausbatterie wird gehalten.";
         }
+        else if ((0, direct_output_1.planHoldReasonDe)({
+            constraintHoldFresh: holdSignals.constraintHoldFresh,
+            evChargeHold,
+            holdPlanned: holdSignals.holdPlanned,
+        }) !== null) {
+            directPlanLatch = null;
+            mode = "hold";
+            reasonDe =
+                (0, direct_output_1.planHoldReasonDe)({
+                    constraintHoldFresh: holdSignals.constraintHoldFresh,
+                    evChargeHold,
+                    holdPlanned: holdSignals.holdPlanned,
+                }) ?? "";
+        }
         else {
             const d = (0, evcc_output_1.decideEvccBatteryMode)({
                 intent: deviceIntent,

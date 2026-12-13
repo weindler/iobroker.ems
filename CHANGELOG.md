@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben (0.4.146)
+- Batterie (direkte Sonnen-Steuerung): Sagte die Planung oder die Wallbox „Batterie halten“ (Constraint `battery_hold_active`, Wallbox-Hold für EV-Laden wie Tibber Grid Rewards, Hold-Absicht), wurde das nur ausgeführt, wenn das Auto schon wirklich lud. Wartete das Auto auf Grid Rewards, stand EMS auf „Normal“ und die Sonnen entlud ins Haus, obwohl die Planung Hold zeigte. Jetzt wird jedes Hold-Signal sofort an die Sonnen geschrieben (Puffer auf Ladestand, nur nach oben nachgezogen).
+
 ### Behoben (0.4.145)
 - Batterie: Die Viertelstunden-Regel aus 0.4.142 konnte ein kurzes Halten ganz verschlucken. Meldete der Plan das Halten erst ein paar Minuten nach Viertelstunden-Beginn, wurde es bis zur nächsten Viertelstunde aufgeschoben, also bis zum Ende des Haltens. Jetzt gilt: Der erste Wechsel in einer Viertelstunde wirkt sofort, erst ein zweiter in derselben Viertelstunde wartet.
 

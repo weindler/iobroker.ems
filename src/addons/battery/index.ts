@@ -68,6 +68,7 @@ import { decideManualCharge } from "./manual_charge";
 import {
 	directChargePowerW,
 	evGridChargeNeedsHold,
+	planHoldReasonDe,
 	latchPlanMode,
 	type DirectBatteryMode,
 	type PlanModeLatch,
@@ -1026,6 +1027,21 @@ async function controlTickInner(host: Host): Promise<void> {
 			directPlanLatch = null;
 			mode = "hold";
 			reasonDe = "Auto lädt aus dem Netz — Hausbatterie wird gehalten.";
+		} else if (
+			planHoldReasonDe({
+				constraintHoldFresh: holdSignals.constraintHoldFresh,
+				evChargeHold,
+				holdPlanned: holdSignals.holdPlanned,
+			}) !== null
+		) {
+			directPlanLatch = null;
+			mode = "hold";
+			reasonDe =
+				planHoldReasonDe({
+					constraintHoldFresh: holdSignals.constraintHoldFresh,
+					evChargeHold,
+					holdPlanned: holdSignals.holdPlanned,
+				}) ?? "";
 		} else {
 			const d = decideEvccBatteryMode({
 				intent: deviceIntent,

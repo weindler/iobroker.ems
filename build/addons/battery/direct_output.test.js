@@ -127,3 +127,13 @@ const base = {
         strict_1.default.equal(c.mode, "charge");
     });
 });
+(0, node_test_1.describe)("planHoldReasonDe (Plan sagt Hold → wird geschrieben)", () => {
+    (0, node_test_1.it)("jedes Hold-Signal der Planung führt zu Hold, auch wenn das Auto noch nicht lädt", () => {
+        strict_1.default.match((0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: false, evChargeHold: true, holdPlanned: false }) ?? "", /Grid Rewards/);
+        strict_1.default.match((0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: true, evChargeHold: false, holdPlanned: false }) ?? "", /Plan: Batterie halten/);
+        strict_1.default.match((0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: false, evChargeHold: false, holdPlanned: true }) ?? "", /Plan: Batterie halten/);
+    });
+    (0, node_test_1.it)("ohne Hold-Signal kein Hold", () => {
+        strict_1.default.equal((0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: false, evChargeHold: false, holdPlanned: false }), null);
+    });
+});

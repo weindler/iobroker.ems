@@ -9,6 +9,7 @@ import {
 	evGridChargeNeedsHold,
 	gentleChargeFactor,
 	latchPlanMode,
+	planHoldReasonDe,
 	planDirectOutputStep,
 	sonnenDeviceFault,
 	sonnenPrefixFromStateId,
@@ -183,5 +184,16 @@ describe("latchPlanMode (Viertelstunde)", () => {
 		assert.equal(b.mode, "normal");
 		const c = latchPlanMode(b.latch, t0 + 3 * 60_000, { mode: "charge", reasonDe: "Laden." });
 		assert.equal(c.mode, "charge");
+	});
+});
+
+describe("planHoldReasonDe (Plan sagt Hold → wird geschrieben)", () => {
+	it("jedes Hold-Signal der Planung führt zu Hold, auch wenn das Auto noch nicht lädt", () => {
+		assert.match(planHoldReasonDe({ constraintHoldFresh: false, evChargeHold: true, holdPlanned: false }) ?? "", /Grid Rewards/);
+		assert.match(planHoldReasonDe({ constraintHoldFresh: true, evChargeHold: false, holdPlanned: false }) ?? "", /Plan: Batterie halten/);
+		assert.match(planHoldReasonDe({ constraintHoldFresh: false, evChargeHold: false, holdPlanned: true }) ?? "", /Plan: Batterie halten/);
+	});
+	it("ohne Hold-Signal kein Hold", () => {
+		assert.equal(planHoldReasonDe({ constraintHoldFresh: false, evChargeHold: false, holdPlanned: false }), null);
 	});
 });

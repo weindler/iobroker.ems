@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben (0.4.151)
+- Batterie (direkte Steuerung): Der Ladebefehl wird nicht mehr zeitgesteuert alle 5 Minuten wiederholt (0.4.150). Stattdessen zählt der Zeitstempel von `control.charge`: Der Befehl gilt nur, wenn er neuer ist als der letzte Moduswechsel und der letzte Sonnen-Neustart; sonst wird er einmal neu gesendet. Ein alter Wert vom letzten Laden (z. B. 4200 W von gestern) gilt damit nicht mehr als gesetzt.
+
 ### Behoben (0.4.150)
 - Batterie (direkte Steuerung): Netzladen startete nicht, wenn im Datenpunkt `control.charge` noch der Wert vom letzten Laden stand (z. B. 4200 W). Das EMS hielt den Befehl für gesetzt („Netzladen läuft mit 4200 W“) und sendete nichts, obwohl die Sonnen den Befehl nach dem nächtlichen Neustart oder Moduswechsel längst verloren hatte. Der Datenpunkt ist ein Befehl, kein Messwert. Jetzt wird der Ladebefehl nach EMS-Start, nach jedem Moduswechsel und alle 5 Minuten erneut gesendet.
 

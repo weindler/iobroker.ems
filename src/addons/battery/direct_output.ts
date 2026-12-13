@@ -18,8 +18,6 @@ export type DirectBatteryMode = "normal" | "hold" | "charge";
 
 /** Mindestabstand zwischen zwei Writes auf denselben Datenpunkt. */
 export const DIRECT_REWRITE_MIN_MS = 30_000;
-/** Ladebefehl in diesem Abstand erneut senden (der Datenpunkt ist ein Befehl, kein Messwert). */
-export const DIRECT_CHARGE_RESEND_MS = 5 * 60_000;
 /** Nach dem Wiederverbinden der Sonnen erst kurz abwarten, bis die Werte wieder stimmen. */
 export const DIRECT_RECONNECT_GRACE_MS = 45_000;
 /** Ältere Sonnen-Daten gelten als „nicht erreichbar“. */
@@ -86,6 +84,10 @@ export interface DirectActual {
 	modeValue: number | null;
 	/** Aktuell im Gerät stehender Ladesollwert control.charge (W). */
 	chargeSetpointW: number | null;
+	/** Zeitstempel (ms), wann `control.charge` zuletzt geschrieben wurde; null = unbekannt. */
+	chargeSetpointAtMs?: number | null;
+	/** Zeitstempel (ms) der letzten Änderung des Betriebsmodus; der Ladebefehl muss neuer sein. */
+	modeChangedMs?: number | null;
 	/** Aktueller Backup-Puffer EM_USOC (%). */
 	backupBufferPct: number | null;
 	socPct: number | null;
@@ -208,13 +210,11 @@ export function planDirectOutputStep(
 				: wait("Netzladen: warte auf Bestätigung Handbetrieb.");
 		}
 		const w = Math.max(0, Math.round(desired.chargeW));
-		// `control.charge` ist ein Befehl, kein Messwert: Ein alter Wert (z. B. 4200 W vom letzten Laden) bleibt
-		// im Datenpunkt stehen, auch wenn die Sonnen (Neustart, Moduswechsel) ihn längst vergessen hat.
-		// Darum den Befehl nach jedem Moduswechsel, nach EMS-Start und alle 5 Minuten erneut senden.
-		const lastCharge = next.lastWriteMs.charge_power;
-		const lastMode = next.lastWriteMs.operating_mode;
-		const commandStale =
-			lastCharge == null || (lastMode != null && lastCharge < lastMode) || nowMs - lastCharge >= DIRECT_CHARGE_RESEND_MS;
+		// `control.charge` ist ein Befehl, kein Messwert. Er gilt nur, wenn er NACH dem letzten Moduswechsel
+		// bzw. Sonnen-Neustart gesendet wurde — sonst ist der stehende Wert (z. B. 4200 W von gestern) alt.
+		const cmdAt = actual.chargeSetpointAtMs ?? null;
+		const newerThan = Math.max(actual.modeChangedMs ?? 0, next.reconnectedAtMs ?? 0);
+		const commandStale = cmdAt != null && cmdAt < newerThan;
 		if (actual.chargeSetpointW == null || Math.abs(actual.chargeSetpointW - w) >= 1 || commandStale) {
 			return canWrite("charge_power")
 				? write("charge_power", w, `Netzladen mit ${w} W.`)

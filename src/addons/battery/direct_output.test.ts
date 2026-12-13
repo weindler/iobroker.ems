@@ -4,7 +4,6 @@ import {
 	DIRECT_OUTPUT_INITIAL,
 	DIRECT_RECONNECT_GRACE_MS,
 	DIRECT_REWRITE_MIN_MS,
-	DIRECT_CHARGE_RESEND_MS,
 	directChargePowerW,
 	estimateChargeMinutes,
 	evGridChargeNeedsHold,
@@ -212,23 +211,23 @@ describe("chargeWithEvW (Auto + Batterie gleichzeitig am Hausanschluss)", () => 
 	});
 });
 
-describe("Ladebefehl wird auch bei altem gleichem Wert gesendet", () => {
+describe("Ladebefehl nur senden, wenn er älter als Moduswechsel/Neustart ist", () => {
 	const manual: DirectActual = { ...base, modeValue: 1, chargeSetpointW: 4200 };
-	it("nach EMS-Start trotz stehendem 4200-W-Wert", () => {
-		const s = planDirectOutputStep({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, DIRECT_OUTPUT_INITIAL, 1000);
+	const L = { mode: "charge" as const, chargeW: 4200, reasonDe: "" };
+	it("alter Wert von gestern, Modus danach gewechselt → senden", () => {
+		const a = { ...manual, chargeSetpointAtMs: 1000, modeChangedMs: 5000 };
+		const s = planDirectOutputStep(L, a, cfg, DIRECT_OUTPUT_INITIAL, 9000);
 		assert.deepEqual(s.writes, [{ kind: "charge_power", value: 4200 }]);
 	});
-	it("nicht in jedem Tick, aber erneut nach 5 Minuten", () => {
-		const s1 = planDirectOutputStep({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, DIRECT_OUTPUT_INITIAL, 1000);
-		const s2 = planDirectOutputStep({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, s1.next, 1000 + 60_000);
-		assert.deepEqual(s2.writes, []);
-		const s3 = planDirectOutputStep({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, s2.next, 1000 + DIRECT_CHARGE_RESEND_MS);
-		assert.deepEqual(s3.writes, [{ kind: "charge_power", value: 4200 }]);
+	it("Befehl nach dem Moduswechsel gesendet → nicht erneut senden", () => {
+		const a = { ...manual, chargeSetpointAtMs: 6000, modeChangedMs: 5000 };
+		const s = planDirectOutputStep(L, a, cfg, DIRECT_OUTPUT_INITIAL, 9000);
+		assert.deepEqual(s.writes, []);
 	});
-	it("nach einem Moduswechsel wird der Befehl neu gesendet", () => {
-		const s1 = planDirectOutputStep({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, DIRECT_OUTPUT_INITIAL, 1000);
-		const st = { ...s1.next, lastWriteMs: { ...s1.next.lastWriteMs, operating_mode: 1000 + 40_000 } };
-		const s2 = planDirectOutputStep({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, st, 1000 + 80_000);
-		assert.deepEqual(s2.writes, [{ kind: "charge_power", value: 4200 }]);
+	it("Befehl älter als Sonnen-Neustart → senden", () => {
+		const a = { ...manual, chargeSetpointAtMs: 6000, modeChangedMs: 5000 };
+		const st = { ...DIRECT_OUTPUT_INITIAL, reconnectedAtMs: 8000 };
+		const s = planDirectOutputStep(L, a, cfg, st, 8000 + DIRECT_RECONNECT_GRACE_MS + 1);
+		assert.deepEqual(s.writes, [{ kind: "charge_power", value: 4200 }]);
 	});
 });

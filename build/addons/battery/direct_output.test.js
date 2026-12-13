@@ -148,23 +148,23 @@ const base = {
         strict_1.default.equal((0, direct_output_1.chargeWithEvW)({ chargeW: 3000, evPowerW: 7400, gridLimitW: null }), 3000);
     });
 });
-(0, node_test_1.describe)("Ladebefehl wird auch bei altem gleichem Wert gesendet", () => {
+(0, node_test_1.describe)("Ladebefehl nur senden, wenn er älter als Moduswechsel/Neustart ist", () => {
     const manual = { ...base, modeValue: 1, chargeSetpointW: 4200 };
-    (0, node_test_1.it)("nach EMS-Start trotz stehendem 4200-W-Wert", () => {
-        const s = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+    const L = { mode: "charge", chargeW: 4200, reasonDe: "" };
+    (0, node_test_1.it)("alter Wert von gestern, Modus danach gewechselt → senden", () => {
+        const a = { ...manual, chargeSetpointAtMs: 1000, modeChangedMs: 5000 };
+        const s = (0, direct_output_1.planDirectOutputStep)(L, a, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 9000);
         strict_1.default.deepEqual(s.writes, [{ kind: "charge_power", value: 4200 }]);
     });
-    (0, node_test_1.it)("nicht in jedem Tick, aber erneut nach 5 Minuten", () => {
-        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
-        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, s1.next, 1000 + 60_000);
-        strict_1.default.deepEqual(s2.writes, []);
-        const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, s2.next, 1000 + direct_output_1.DIRECT_CHARGE_RESEND_MS);
-        strict_1.default.deepEqual(s3.writes, [{ kind: "charge_power", value: 4200 }]);
+    (0, node_test_1.it)("Befehl nach dem Moduswechsel gesendet → nicht erneut senden", () => {
+        const a = { ...manual, chargeSetpointAtMs: 6000, modeChangedMs: 5000 };
+        const s = (0, direct_output_1.planDirectOutputStep)(L, a, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 9000);
+        strict_1.default.deepEqual(s.writes, []);
     });
-    (0, node_test_1.it)("nach einem Moduswechsel wird der Befehl neu gesendet", () => {
-        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
-        const st = { ...s1.next, lastWriteMs: { ...s1.next.lastWriteMs, operating_mode: 1000 + 40_000 } };
-        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, manual, cfg, st, 1000 + 80_000);
-        strict_1.default.deepEqual(s2.writes, [{ kind: "charge_power", value: 4200 }]);
+    (0, node_test_1.it)("Befehl älter als Sonnen-Neustart → senden", () => {
+        const a = { ...manual, chargeSetpointAtMs: 6000, modeChangedMs: 5000 };
+        const st = { ...direct_output_1.DIRECT_OUTPUT_INITIAL, reconnectedAtMs: 8000 };
+        const s = (0, direct_output_1.planDirectOutputStep)(L, a, cfg, st, 8000 + direct_output_1.DIRECT_RECONNECT_GRACE_MS + 1);
+        strict_1.default.deepEqual(s.writes, [{ kind: "charge_power", value: 4200 }]);
     });
 });

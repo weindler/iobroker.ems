@@ -40,6 +40,17 @@ function directIdsFromConfig(config, table) {
         systemStatus: `${prefix}.status.systemStatus`,
     };
 }
+async function readTs(host, id) {
+    if (!id)
+        return { val: null, ts: null, lc: null };
+    try {
+        const st = await host.getForeignStateAsync(id);
+        return { val: st?.val ?? null, ts: typeof st?.ts === "number" ? st.ts : null, lc: typeof st?.lc === "number" ? st.lc : null };
+    }
+    catch {
+        return { val: null, ts: null, lc: null };
+    }
+}
 async function readVal(host, id) {
     if (!id)
         return null;
@@ -61,8 +72,9 @@ function stateIdFor(ids, kind) {
 }
 async function runDirectOutput(host, input) {
     const ids = directIdsFromConfig(input.config, input.table);
-    const [chargeRaw, bufferRaw, lastSyncRaw, connRaw, dcRaw, sysRaw] = await Promise.all([
-        readVal(host, ids.charge),
+    const [chargeSt, modeSt, bufferRaw, lastSyncRaw, connRaw, dcRaw, sysRaw] = await Promise.all([
+        readTs(host, ids.charge),
+        readTs(host, ids.mode),
         readVal(host, ids.buffer),
         readVal(host, ids.lastSync),
         readVal(host, ids.connection),
@@ -82,7 +94,9 @@ async function runDirectOutput(host, input) {
     }
     const step = (0, direct_output_1.planDirectOutputStep)(input.desired, {
         modeValue: input.modeValue,
-        chargeSetpointW: toNum(chargeRaw),
+        chargeSetpointW: toNum(chargeSt.val),
+        chargeSetpointAtMs: chargeSt.ts,
+        modeChangedMs: modeSt.lc,
         backupBufferPct: toNum(bufferRaw),
         socPct: input.socPct,
         reachable,

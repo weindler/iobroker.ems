@@ -73,6 +73,7 @@ import {
 	type PlanBaseline,
 	type PlanActualSample,
 } from "./unified/materiality";
+import { freezeCurrentQuarterAllocations, quarterReplanDue } from "./unified/quarter_freeze";
 import { climateDemandDigest } from "../planning/climate_predictive";
 import type { UnifiedClimateUnitInput, UnifiedDayPlan, UnifiedDayPlannerInput } from "./unified/types";
 
@@ -1127,6 +1128,14 @@ export async function runDailyPlanTick(
 		timezoneOffsetMinutes: localOffsetMinutes,
 		immersionFirstFutureStartMs,
 	});
+	/* Fester Viertelstunden-Takt: kurz vor jedem Viertel einmal neu planen. */
+	if (quarterReplanDue(lastReplanAtMs, now.getTime())) {
+		decision = {
+			shouldReplan: true,
+			hard: true,
+			reasons: [REASON.REPLAN_QUARTER_BOUNDARY, ...decision.reasons],
+		};
+	}
 	if (forcedReplanReasons.length > 0) {
 		const forced = forcedReplanReasons.slice();
 		forcedReplanReasons = [];
@@ -1238,11 +1247,26 @@ export async function runDailyPlanTick(
 			});
 
 			const nextGen = (lastUnifiedPlan?.generation ?? 0) + 1;
-			const unifiedPlan = allocateUnifiedDayPlan(unifiedInputFinal, {
+			const freshPlan = allocateUnifiedDayPlan(unifiedInputFinal, {
 				generation: nextGen,
 				extraReasonCodes: decision.reasons,
 				previousPlan: lastUnifiedPlan,
 			});
+			/*
+			 * Batterie und Wallbox richten sich nur nach dem Viertelstunden-Plan:
+			 * Zwischen-Replans ändern die Zuteilung des laufenden Viertels nicht.
+			 */
+			const freeze = freezeCurrentQuarterAllocations({
+				previous: lastUnifiedPlan,
+				previousCreatedAtMs: lastReplanAtMs,
+				next: freshPlan,
+				nowMs: now.getTime(),
+				vehicleConnected: unifiedInputFinal.wallbox?.connectedNow ?? wbConnected ?? null,
+				unfreeze: decision.reasons.some(
+					(r) => r === REASON.REPLAN_USER_OVERRIDE_CHANGED || r === REASON.REPLAN_ADDON_EXECUTION_MODE,
+				),
+			});
+			const unifiedPlan = freeze.plan;
 			try {
 				await publishEvPlannerDiagnosis(host, unifiedPlan.evPlanner);
 			} catch (e) {

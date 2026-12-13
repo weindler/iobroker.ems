@@ -87,6 +87,7 @@ const ev_planner_publish_1 = require("./unified/ev_planner_publish");
 const from_forecast_context_1 = require("./unified/from_forecast_context");
 const cadence_1 = require("./unified/cadence");
 const materiality_1 = require("./unified/materiality");
+const quarter_freeze_1 = require("./unified/quarter_freeze");
 const climate_predictive_1 = require("../planning/climate_predictive");
 function acDemandDigestFromUnits(units) {
     if (!units?.length)
@@ -1008,6 +1009,14 @@ async function runDailyPlanTick(host, forecastPlan) {
         timezoneOffsetMinutes: localOffsetMinutes,
         immersionFirstFutureStartMs,
     });
+    /* Fester Viertelstunden-Takt: kurz vor jedem Viertel einmal neu planen. */
+    if ((0, quarter_freeze_1.quarterReplanDue)(lastReplanAtMs, now.getTime())) {
+        decision = {
+            shouldReplan: true,
+            hard: true,
+            reasons: [reason_codes_1.REASON.REPLAN_QUARTER_BOUNDARY, ...decision.reasons],
+        };
+    }
     if (forcedReplanReasons.length > 0) {
         const forced = forcedReplanReasons.slice();
         forcedReplanReasons = [];
@@ -1113,11 +1122,24 @@ async function runDailyPlanTick(host, forecastPlan) {
                 thermalLearnedPriceTimingScore: blockALearning.thermalPriceTimingScore,
             });
             const nextGen = (lastUnifiedPlan?.generation ?? 0) + 1;
-            const unifiedPlan = (0, allocate_1.allocateUnifiedDayPlan)(unifiedInputFinal, {
+            const freshPlan = (0, allocate_1.allocateUnifiedDayPlan)(unifiedInputFinal, {
                 generation: nextGen,
                 extraReasonCodes: decision.reasons,
                 previousPlan: lastUnifiedPlan,
             });
+            /*
+             * Batterie und Wallbox richten sich nur nach dem Viertelstunden-Plan:
+             * Zwischen-Replans ändern die Zuteilung des laufenden Viertels nicht.
+             */
+            const freeze = (0, quarter_freeze_1.freezeCurrentQuarterAllocations)({
+                previous: lastUnifiedPlan,
+                previousCreatedAtMs: lastReplanAtMs,
+                next: freshPlan,
+                nowMs: now.getTime(),
+                vehicleConnected: unifiedInputFinal.wallbox?.connectedNow ?? wbConnected ?? null,
+                unfreeze: decision.reasons.some((r) => r === reason_codes_1.REASON.REPLAN_USER_OVERRIDE_CHANGED || r === reason_codes_1.REASON.REPLAN_ADDON_EXECUTION_MODE),
+            });
+            const unifiedPlan = freeze.plan;
             try {
                 await (0, ev_planner_publish_1.publishEvPlannerDiagnosis)(host, unifiedPlan.evPlanner);
             }

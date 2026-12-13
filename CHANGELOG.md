@@ -8,6 +8,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Geändert
+- **Batterie und Wallbox nur noch im Viertelstunden-Takt:** Kurz vor jeder Viertelstunde (hh:00/15/30/45) wird einmal fest neu geplant. Innerhalb eines laufenden Viertels bleibt die Zuteilung für Batterie und Wallbox unverändert – Zwischen-Neuplanungen (Heizstab, Klima, Preisnachträge) können eine laufende Netzladung nicht mehr mitten im Viertel abbrechen (Fall 13.12. um 06:06 Uhr) und auch keine neue Ladung mitten im Viertel einschieben.
+- Ausnahmen: Auto abgesteckt (Wallbox-Zuteilung fällt sofort weg), manueller Eingriff oder Wechsel der Ausführungsart (neuer Plan gilt sofort).
+
 ### Behoben (0.4.152)
 - Planer: Auto und Batterie gleichzeitig laden funktionierte nur, solange das Auto noch nicht lud. Sobald das Auto Netzstrom zog, strich der nächste Replan das geplante Batterie-Laden wieder (Planer-Ergebnis „Imp=0“, keine Allokation), die Batterie ging auf Halten. Ursache: Ohne eingetragene Netzbezugsgrenze in den Richtlinien blieb Auto-Netzladen und Batterie-Netzladen getrennt. Jetzt gilt als Grenze ersatzweise die in den Planungs-Slots geführte maximale Netzbezugsleistung (bei dir 30 kW), so dass beide zusammen laden können.
 

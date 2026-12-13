@@ -70,6 +70,8 @@ exports.REASON = {
     REPLAN_ADDON_EXECUTION_MODE: "replan_addon_execution_mode",
     /** BLOCK B: User/External Manual-Override (Intent Engine) aktiviert/deaktiviert/gewechselt. */
     REPLAN_USER_OVERRIDE_CHANGED: "replan_user_override_changed",
+    /** Fester Viertelstunden-Takt (kurz vor hh:00/15/30/45). */
+    REPLAN_QUARTER_BOUNDARY: "replan_quarter_boundary",
     /**
      * BLOCK B (Explainability): Thermal Opportunity Gate hat mindestens einmal ein deutlich
      * besseres PV-Fenster vor `thermalEmptyAtIso` erkannt (Score-Malus angewendet) — reine

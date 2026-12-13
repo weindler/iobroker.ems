@@ -15,7 +15,7 @@
  * Neustart der Sonnen), wird der Sollzustand erneut geschrieben — mit Mindestabstand.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PLAN_MODE_SLOT_MS = exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
+exports.PLAN_MODE_SLOT_MS = exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_CHARGE_RESEND_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
 exports.gentleChargeFactor = gentleChargeFactor;
 exports.directChargePowerW = directChargePowerW;
 exports.estimateChargeMinutes = estimateChargeMinutes;
@@ -28,6 +28,8 @@ exports.sonnenDeviceFault = sonnenDeviceFault;
 exports.latchPlanMode = latchPlanMode;
 /** Mindestabstand zwischen zwei Writes auf denselben Datenpunkt. */
 exports.DIRECT_REWRITE_MIN_MS = 30_000;
+/** Ladebefehl in diesem Abstand erneut senden (der Datenpunkt ist ein Befehl, kein Messwert). */
+exports.DIRECT_CHARGE_RESEND_MS = 5 * 60_000;
 /** Nach dem Wiederverbinden der Sonnen erst kurz abwarten, bis die Werte wieder stimmen. */
 exports.DIRECT_RECONNECT_GRACE_MS = 45_000;
 /** Ältere Sonnen-Daten gelten als „nicht erreichbar“. */
@@ -148,7 +150,13 @@ function planDirectOutputStep(desiredIn, actual, cfg, state, nowMs) {
                 : wait("Netzladen: warte auf Bestätigung Handbetrieb.");
         }
         const w = Math.max(0, Math.round(desired.chargeW));
-        if (actual.chargeSetpointW == null || Math.abs(actual.chargeSetpointW - w) >= 1) {
+        // `control.charge` ist ein Befehl, kein Messwert: Ein alter Wert (z. B. 4200 W vom letzten Laden) bleibt
+        // im Datenpunkt stehen, auch wenn die Sonnen (Neustart, Moduswechsel) ihn längst vergessen hat.
+        // Darum den Befehl nach jedem Moduswechsel, nach EMS-Start und alle 5 Minuten erneut senden.
+        const lastCharge = next.lastWriteMs.charge_power;
+        const lastMode = next.lastWriteMs.operating_mode;
+        const commandStale = lastCharge == null || (lastMode != null && lastCharge < lastMode) || nowMs - lastCharge >= exports.DIRECT_CHARGE_RESEND_MS;
+        if (actual.chargeSetpointW == null || Math.abs(actual.chargeSetpointW - w) >= 1 || commandStale) {
             return canWrite("charge_power")
                 ? write("charge_power", w, `Netzladen mit ${w} W.`)
                 : wait(`Netzladen: warte auf Bestätigung ${w} W.`);

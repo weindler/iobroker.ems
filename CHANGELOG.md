@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben (0.4.150)
+- Batterie (direkte Steuerung): Netzladen startete nicht, wenn im Datenpunkt `control.charge` noch der Wert vom letzten Laden stand (z. B. 4200 W). Das EMS hielt den Befehl für gesetzt („Netzladen läuft mit 4200 W“) und sendete nichts, obwohl die Sonnen den Befehl nach dem nächtlichen Neustart oder Moduswechsel längst verloren hatte. Der Datenpunkt ist ein Befehl, kein Messwert. Jetzt wird der Ladebefehl nach EMS-Start, nach jedem Moduswechsel und alle 5 Minuten erneut gesendet.
+
 ### Behoben (0.4.149)
 - Planer: Auto und Batterie dürfen im selben Zeitfenster aus dem Netz laden. Bisher schloss der Planer das gegenseitig aus (Auto hat Netzstrom reserviert → Batterie sperrt). Jetzt gilt die in den Einstellungen eingetragene maximale Netzbezugsleistung (kleinere von Hausanschluss- und Netzimport-Grenze): Die Batterie bekommt in jeder Viertelstunde nur, was nach Auto und Haus noch unter der Grenze bleibt. Ist keine Grenze eingetragen, bleibt es getrennt (sicherer Standard). Neuer Test mit Auto-Hold + Preisbrücke prüft das Zusammenladen und die Einhaltung der Grenze.
 

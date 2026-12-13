@@ -200,7 +200,7 @@ function baseHorizon(nowIso = "2026-08-08T08:55:00.000Z", hours = 40) {
     });
 });
 (0, node_test_1.describe)("COST-D immediate/schnell → battery hold", () => {
-    (0, node_test_1.it)("blocks battery charge while immediate EV charging", () => {
+    (0, node_test_1.it)("Fahrzeug-Hold sperrt nur das Entladen, Auto wird trotzdem geladen", () => {
         const input = baseHorizon();
         input.battery = { ...input.battery, socPct: 40 };
         input.wallbox = wallboxBase({
@@ -210,7 +210,7 @@ function baseHorizon(nowIso = "2026-08-08T08:55:00.000Z", hours = 40) {
             requiredEnergyKwh: 12,
         });
         const plan = (0, allocate_1.allocateUnifiedDayPlan)(input);
-        strict_1.default.equal(sumKind(plan, "battery_charge"), 0, "battery hold during immediate");
+        strict_1.default.equal(sumKind(plan, "battery", (a) => a.energySource === "battery"), 0, "kein Entladen im Hold");
         strict_1.default.ok(sumKind(plan, "wallbox") > 5);
     });
 });

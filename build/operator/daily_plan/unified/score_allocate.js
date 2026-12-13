@@ -1208,8 +1208,7 @@ function scoreCandidate(input, state, candidate, weights) {
                 return -Infinity;
         }
     }
-    if (state.batteryHold && candidate.kind === "battery_charge")
-        return -Infinity;
+    // Fahrzeug-Hold sperrt nur das Entladen, nicht das geplante Laden der Batterie (Auto + Batterie zusammen).
     if (candidate.source === "grid" && candidate.kind === "battery_charge" && slot.evGridReserved) {
         return -Infinity;
     }
@@ -2267,9 +2266,10 @@ function runScoreBasedAllocation(input, slots, opts) {
         if (f.origin === "forecast")
             forecastPriceByStart.set(f.slotStartMs, f.priceCtPerKwh);
     }
+    // Fahrzeug-Hold (Grid Rewards, Wallbox) sperrt nur das Entladen — die Preisbrücke plant Netzladung trotzdem.
     const bridge = bat.gridChargeAllowed && bat.allowedModes.includes("charge") &&
         bat.uncertainty.status === "valid" && input.pv.uncertainty.status === "valid" &&
-        input.houseLoad.uncertainty.status === "valid" && !(input.wallbox && wallboxImmediate(input.wallbox))
+        input.houseLoad.uncertainty.status === "valid"
         ? (0, battery_price_bridge_1.planBatteryPriceBridge)({
             slots: slots.map((s, i) => {
                 const fc = s.importCt == null ? forecastPriceByStart.get(s.startMs) : undefined;

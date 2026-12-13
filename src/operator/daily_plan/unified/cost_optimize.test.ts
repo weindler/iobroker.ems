@@ -207,7 +207,7 @@ describe("COST-C Explorer + strong tomorrow PV + evening deadline", () => {
 });
 
 describe("COST-D immediate/schnell → battery hold", () => {
-	it("blocks battery charge while immediate EV charging", () => {
+	it("Fahrzeug-Hold sperrt nur das Entladen, Auto wird trotzdem geladen", () => {
 		const input = baseHorizon();
 		input.battery = { ...input.battery, socPct: 40 };
 		input.wallbox = wallboxBase({
@@ -217,7 +217,7 @@ describe("COST-D immediate/schnell → battery hold", () => {
 			requiredEnergyKwh: 12,
 		});
 		const plan = allocateUnifiedDayPlan(input);
-		assert.equal(sumKind(plan, "battery_charge"), 0, "battery hold during immediate");
+		assert.equal(sumKind(plan, "battery", (a) => a.energySource === "battery"), 0, "kein Entladen im Hold");
 		assert.ok(sumKind(plan, "wallbox") > 5);
 	});
 });

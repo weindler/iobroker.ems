@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben (0.4.148)
+- Planer: Ursache für „Batterie lädt nicht, obwohl Strom heute günstig und morgen teuer ist“. War das Auto angesteckt und der Fahrzeug-Hold aktiv (z. B. Tibber Grid Rewards), schaltete der Planer die Preisbrücke komplett ab und sperrte jedes geplante Laden der Batterie („Imp=0“). Der Fahrzeug-Hold sperrt jetzt nur das Entladen; die Preisbrücke plant Netzladung wie sonst und die direkte Steuerung führt sie zusammen mit der Autoladung aus (0.4.147). Geplantes Netzladen bleibt in Zeitfenstern gesperrt, in denen das Auto bereits Netzstrom reserviert hat.
+
 - Batterie: Auto laden und Batterie aus dem Netz laden gleichzeitig. Will der Plan die Batterie laden, während das Auto lädt oder auf Grid Rewards wartet, wird trotzdem geladen: Hold sperrt nur das Entladen. Die Ladeleistung wird auf den Rest des Hausanschlusses begrenzt (Hausanschluss- bzw. Netzimport-Grenze minus Autoleistung minus 1500 W Haus-Reserve, unter 300 W kein Laden, dann Hold). Ohne eingestellte Grenze keine Kürzung.
 
 ### Behoben (0.4.146)

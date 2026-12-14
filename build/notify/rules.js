@@ -66,7 +66,7 @@ function hmLocal(iso, tz) {
     return new Date(iso).toLocaleTimeString("de-DE", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
 }
 /** Auto: was bis zum evcc-Ladelimit fehlt, Kosten im günstigsten Fenster, bis wann anstecken. */
-function buildCarNeedDe(s) {
+function buildCarNeedDe(s, nowMs = Date.now()) {
     const need = s.carRemainingKwh;
     if (need == null || !(need > 0.1) || s.carSocPct == null)
         return "";
@@ -76,8 +76,16 @@ function buildCarNeedDe(s) {
     const a = s.carAdvice;
     if (a?.windowAvgCt != null)
         parts.push(`Im günstigsten Fenster (Ø ${de(a.windowAvgCt)} ct) ca. ${eur((need * a.windowAvgCt) / 100)}.`);
-    if (s.carConnected === false && a?.windowStartIso)
-        parts.push(`Bitte bis ${hmLocal(a.windowStartIso, tz)} Uhr anstecken.`);
+    // Anstecken-Hinweis nur, wenn Laden empfohlen ist und das Fenster noch kommt (Fall 14.12.:
+    // „Laden nicht nötig“ und gleichzeitig „bis 02:15 anstecken“ um 07:30 Uhr).
+    const startMs = a?.windowStartIso ? Date.parse(a.windowStartIso) : NaN;
+    if (s.carConnected === false && a?.recommend === true && Number.isFinite(startMs) && startMs > nowMs) {
+        const dayOf = (ms) => new Date(ms).toLocaleDateString("de-DE", { timeZone: tz });
+        const when = dayOf(startMs) === dayOf(nowMs)
+            ? `heute ${hmLocal(a.windowStartIso, tz)}`
+            : `${new Date(startMs).toLocaleDateString("de-DE", { timeZone: tz, weekday: "short" })} ${hmLocal(a.windowStartIso, tz)}`;
+        parts.push(`Bitte bis ${when} Uhr anstecken.`);
+    }
     return parts.join(" ");
 }
 function dayLabel(dateKey) {
@@ -116,7 +124,7 @@ function buildReportDe(r) {
     out.push("", "Autoladung", evLine("Gestern", r.ev.yesterday), evLine(`Woche ab ${dayLabel(r.ev.week.fromKey)}`, r.ev.week), evLine(`Monat ${monthName}`, r.ev.month), evLine(`Jahr ${r.ev.year.fromKey.slice(0, 4)}`, r.ev.year));
     return out.join("\n");
 }
-function buildDailyMessage(s) {
+function buildDailyMessage(s, nowMs = Date.now()) {
     const sections = [];
     if (s.plainTextDe && s.plainTextDe.trim()) {
         const price = s.priceNowCt !== null ? `\nStrompreis jetzt: ${de(s.priceNowCt)} ct/kWh.` : "";
@@ -141,7 +149,7 @@ function buildDailyMessage(s) {
         }
         sections.push(lines.join("\n"));
     }
-    const car = buildCarNeedDe(s);
+    const car = buildCarNeedDe(s, nowMs);
     if (car)
         sections.push(car);
     if (s.report)
@@ -159,7 +167,7 @@ function evaluateNotifications(snap, cfg, memoryIn, nowMs) {
     const quiet = cfg.quietEnabled && inQuietHours(clock.minutes, parseHm(cfg.quietFrom, 22 * 60), parseHm(cfg.quietTo, 7 * 60));
     // Tagesausblick: genau einmal pro Tag, nach der gewählten Uhrzeit. Die Uhrzeit ist eine bewusste Wahl und gilt auch in Ruhezeiten.
     if (cfg.dailyEnabled && memory.lastDailyDateKey !== clock.dateKey && clock.minutes >= parseHm(cfg.dailyTime, 7 * 60 + 30)) {
-        messages.push(buildDailyMessage({ ...snap, timezone: snap.timezone ?? cfg.timezone }));
+        messages.push(buildDailyMessage({ ...snap, timezone: snap.timezone ?? cfg.timezone }, nowMs));
         memory.lastDailyDateKey = clock.dateKey;
     }
     // Anstecken-Tipp: einmal täglich ab der gewählten Uhrzeit, nur wenn Laden sinnvoll ist.

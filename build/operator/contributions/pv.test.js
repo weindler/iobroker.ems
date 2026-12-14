@@ -176,4 +176,24 @@ const pv_1 = require("./pv");
         });
         strict_1.default.ok(Math.max(...capped.slots.map((s) => s.preferredPowerW ?? 0)) <= capW);
     });
+    (0, node_test_1.it)("Fall 14.12.: „heute erwartet“ nie unter dem schon erzeugten Ertrag", () => {
+        const c = (0, pv_1.buildPvContribution)({
+            now: new Date("2026-12-14T15:00:00.000Z"),
+            correctedTodayKwh: 0.146,
+            correctedTomorrowKwh: 1.459,
+            rawTodayKwh: 1.826,
+            rawTomorrowKwh: 2.498,
+            confidencePct: 30,
+            status: "ready",
+            lastUpdateTs: "2026-12-14T15:00:00.000Z",
+            source: "learning.pv_bias",
+            horizonDays: [
+                { dayIndex: 0, dateKey: "2026-12-14", correctedKwh: 0.146, confidencePct: 30 },
+                { dayIndex: 1, dateKey: "2026-12-15", correctedKwh: 1.459, confidencePct: 30 },
+            ],
+            shape: { timezone: "Europe/Berlin", latDeg: 49.2, lonDeg: 12.5, hourlyPoints: [], capW: null },
+            actualTodayKwh: 1.74,
+        });
+        strict_1.default.ok(c.details.expectedTodayKwh >= 1.74);
+    });
 });

@@ -15,6 +15,11 @@ export const DEFAULT_ALT_TOMORROW_STATE = "brightsky.0.daily.01.solar_estimate";
 
 /** Guard greift ab diesem Verhältnis korrigierter Hauptforecast / Alt-Quelle. */
 export const ALT_GUARD_RATIO = 1.25;
+/**
+ * Guard senkt höchstens auf diesen Anteil des Hauptforecasts ab. Liegt die Zweitquelle noch tiefer,
+ * gilt sie als Ausreißer (Fall 14.12.: BrightSky 0,146 kWh, Hauptforecast 1,83 kWh, Ist 1,74 kWh).
+ */
+export const ALT_GUARD_MIN_FACTOR = 0.5;
 /** Modell gilt als schwach belegt unterhalb dieser Confidence oder bei weniger gültigen 14d-Tagen. */
 export const ALT_GUARD_WEAK_CONFIDENCE_PCT = 60;
 export const ALT_GUARD_WEAK_SAMPLE_DAYS_14D = 5;
@@ -80,7 +85,8 @@ export function modelIsWeak(confidencePct: number, sampleDays14d: number): boole
 function guardOne(corrected: number | null, alt: number | null, weak: boolean): { value: number | null; active: boolean } {
 	if (!weak || !validPos(corrected) || !validPos(alt)) return { value: corrected, active: false };
 	if (corrected > alt * ALT_GUARD_RATIO) {
-		return { value: Math.round(alt * 1000) / 1000, active: true };
+		const floored = Math.max(alt, corrected * ALT_GUARD_MIN_FACTOR);
+		return { value: Math.round(floored * 1000) / 1000, active: true };
 	}
 	return { value: corrected, active: false };
 }
@@ -94,7 +100,7 @@ export function applyAltSourceGuard(input: AltGuardInput): AltGuardResult {
 		const parts: string[] = [];
 		if (t.active) parts.push(`heute ${input.correctedTodayKwh} → ${t.value} kWh`);
 		if (m.active) parts.push(`morgen ${input.correctedTomorrowKwh} → ${m.value} kWh`);
-		reasonDe = `Zweitquelle deutlich niedriger, Bias-Modell schwach belegt: ${parts.join(", ")} (niedrigerer Wert).`;
+		reasonDe = `Zweitquelle deutlich niedriger, Bias-Modell schwach belegt: ${parts.join(", ")} (niedrigerer Wert, höchstens auf die Hälfte abgesenkt).`;
 	} else if (!weak) {
 		reasonDe = "Bias-Modell ausreichend belegt — Guard aus.";
 	}

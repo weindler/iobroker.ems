@@ -152,8 +152,10 @@ function buildPvContribution(input) {
                 const r = intradayResult;
                 if (!r || input.correctedTodayKwh === null || !Number.isFinite(input.correctedTodayKwh))
                     return null;
+                // Nie unter dem, was heute schon erzeugt wurde (Fall 14.12.: erwartet 0,146, Ist 1,74 kWh).
+                const actualSoFar = typeof input.actualTodayKwh === "number" && Number.isFinite(input.actualTodayKwh) ? input.actualTodayKwh : 0;
                 if (!r.active || r.actualSoFarKwh === null)
-                    return input.correctedTodayKwh;
+                    return Math.max(input.correctedTodayKwh, actualSoFar);
                 const rest = Math.max(0, input.correctedTodayKwh - r.expectedSoFarKwh) * r.factor;
                 return Math.round((r.actualSoFarKwh + rest) * 100) / 100;
             })(),

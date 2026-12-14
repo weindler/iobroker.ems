@@ -165,16 +165,28 @@ const at = (hhmmUtc) => Date.parse(`2026-11-15T${hhmmUtc}:00Z`);
             carAdvice: { recommend: true, textDe: "", windowStartIso: "2026-12-13T02:45:00.000Z", windowEndIso: "2026-12-13T05:45:00.000Z", windowAvgCt: 28.2 },
             report,
             timezone: "Europe/Berlin",
-        });
+        }, Date.parse("2026-12-12T20:00:00Z"));
         strict_1.default.equal(m.title, "EMS · Tagesbericht");
         strict_1.default.match(m.message, /Heute 2 kWh Sonne erwartet/);
         strict_1.default.match(m.message, /Auto bis 80 % \(evcc-Limit\): noch 18,5 kWh/);
         strict_1.default.match(m.message, /ca\. 5,22 €/);
-        strict_1.default.match(m.message, /Bitte bis 03:45 Uhr anstecken/);
+        strict_1.default.match(m.message, /Bitte bis So\.? 03:45 Uhr anstecken/);
         strict_1.default.match(m.message, /Netzbezug: 18,0 kWh · 6,30 €/);
         strict_1.default.match(m.message, /Gestern: 12,0 kWh · 3,60 € · Ø 30,0 ct/);
         strict_1.default.match(m.message, /Monat Dezember: 12,0 kWh/);
         strict_1.default.match(m.message, /Jahr 2026/);
         strict_1.default.ok(m.message.length < 4096);
+    });
+    (0, node_test_1.it)("Fall 14.12.: kein Anstecken-Hinweis, wenn Laden nicht nötig oder das Fenster schon vorbei ist", () => {
+        const base = {
+            ...snap, carConnected: false, carSocPct: 75, carLimitPct: 80, carRemainingKwh: 4.5, timezone: "Europe/Berlin",
+            carAdvice: { recommend: false, textDe: "", windowStartIso: "2026-12-15T01:15:00.000Z", windowEndIso: null, windowAvgCt: 32.8 },
+        };
+        const at0730 = Date.parse("2026-12-14T06:30:00Z");
+        strict_1.default.doesNotMatch((0, rules_1.buildCarNeedDe)(base, at0730), /anstecken/);
+        const past = { ...base, carAdvice: { ...base.carAdvice, recommend: true, windowStartIso: "2026-12-14T01:15:00.000Z" } };
+        strict_1.default.doesNotMatch((0, rules_1.buildCarNeedDe)(past, at0730), /anstecken/);
+        const today = { ...base, carAdvice: { ...base.carAdvice, recommend: true, windowStartIso: "2026-12-14T21:00:00.000Z" } };
+        strict_1.default.match((0, rules_1.buildCarNeedDe)(today, at0730), /Bitte bis heute 22:00 Uhr anstecken/);
     });
 });

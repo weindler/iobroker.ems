@@ -20,7 +20,7 @@ const alt_source_2 = require("./alt_source");
             sampleDays14d: 1,
         });
         strict_1.default.equal(r.guardTomorrow, true);
-        strict_1.default.equal(r.correctedTomorrowKwh, 9.66);
+        strict_1.default.equal(r.correctedTomorrowKwh, 9.781); // höchstens auf die Hälfte von 19,562
         strict_1.default.equal(r.guardToday, true); // 8,12 > 6,329 × 1,25
         strict_1.default.equal(r.correctedTodayKwh, 6.329);
     });
@@ -49,6 +49,18 @@ const alt_source_2 = require("./alt_source");
         });
         strict_1.default.equal(r.guardTomorrow, false);
         strict_1.default.equal(r.correctedTomorrowKwh, 20);
+    });
+    (0, node_test_1.it)("Fall 14.12.: Ausreißer der Zweitquelle (0,146 statt 1,83) senkt höchstens auf die Hälfte", () => {
+        const r = (0, alt_source_1.applyAltSourceGuard)({
+            correctedTodayKwh: 1.834,
+            correctedTomorrowKwh: null,
+            altTodayKwh: 0.146,
+            altTomorrowKwh: null,
+            confidencePct: 30,
+            sampleDays14d: 2,
+        });
+        strict_1.default.equal(r.guardToday, true);
+        strict_1.default.equal(r.correctedTodayKwh, 0.917);
     });
     (0, node_test_1.it)("fehlende/ungültige Zweitquelle → unverändert, nie erfundene Werte", () => {
         const r = (0, alt_source_1.applyAltSourceGuard)({

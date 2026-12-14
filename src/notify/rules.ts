@@ -132,7 +132,7 @@ function hmLocal(iso: string, tz: string): string {
 }
 
 /** Auto: was bis zum evcc-Ladelimit fehlt, Kosten im günstigsten Fenster, bis wann anstecken. */
-export function buildCarNeedDe(s: NotifySnapshot): string {
+export function buildCarNeedDe(s: NotifySnapshot, nowMs: number = Date.now()): string {
 	const need = s.carRemainingKwh;
 	if (need == null || !(need > 0.1) || s.carSocPct == null) return "";
 	const tz = s.timezone || "Europe/Berlin";
@@ -140,7 +140,16 @@ export function buildCarNeedDe(s: NotifySnapshot): string {
 	const parts = [`Auto${lim}: noch ${de(need)} kWh.`];
 	const a = s.carAdvice;
 	if (a?.windowAvgCt != null) parts.push(`Im günstigsten Fenster (Ø ${de(a.windowAvgCt)} ct) ca. ${eur((need * a.windowAvgCt) / 100)}.`);
-	if (s.carConnected === false && a?.windowStartIso) parts.push(`Bitte bis ${hmLocal(a.windowStartIso, tz)} Uhr anstecken.`);
+	// Anstecken-Hinweis nur, wenn Laden empfohlen ist und das Fenster noch kommt (Fall 14.12.:
+	// „Laden nicht nötig“ und gleichzeitig „bis 02:15 anstecken“ um 07:30 Uhr).
+	const startMs = a?.windowStartIso ? Date.parse(a.windowStartIso) : NaN;
+	if (s.carConnected === false && a?.recommend === true && Number.isFinite(startMs) && startMs > nowMs) {
+		const dayOf = (ms: number) => new Date(ms).toLocaleDateString("de-DE", { timeZone: tz });
+		const when = dayOf(startMs) === dayOf(nowMs)
+			? `heute ${hmLocal(a.windowStartIso!, tz)}`
+			: `${new Date(startMs).toLocaleDateString("de-DE", { timeZone: tz, weekday: "short" })} ${hmLocal(a.windowStartIso!, tz)}`;
+		parts.push(`Bitte bis ${when} Uhr anstecken.`);
+	}
 	return parts.join(" ");
 }
 
@@ -183,7 +192,7 @@ export function buildReportDe(r: StatisticsReport): string {
 	return out.join("\n");
 }
 
-export function buildDailyMessage(s: NotifySnapshot): NotifyMessage {
+export function buildDailyMessage(s: NotifySnapshot, nowMs: number = Date.now()): NotifyMessage {
 	const sections: string[] = [];
 	if (s.plainTextDe && s.plainTextDe.trim()) {
 		const price = s.priceNowCt !== null ? `\nStrompreis jetzt: ${de(s.priceNowCt)} ct/kWh.` : "";
@@ -203,7 +212,7 @@ export function buildDailyMessage(s: NotifySnapshot): NotifyMessage {
 		}
 		sections.push(lines.join("\n"));
 	}
-	const car = buildCarNeedDe(s);
+	const car = buildCarNeedDe(s, nowMs);
 	if (car) sections.push(car);
 	if (s.report) sections.push(buildReportDe(s.report));
 	return { kind: "daily", title: "EMS · Tagesbericht", message: sections.join("\n\n"), priority: 0 };
@@ -228,7 +237,7 @@ export function evaluateNotifications(
 
 	// Tagesausblick: genau einmal pro Tag, nach der gewählten Uhrzeit. Die Uhrzeit ist eine bewusste Wahl und gilt auch in Ruhezeiten.
 	if (cfg.dailyEnabled && memory.lastDailyDateKey !== clock.dateKey && clock.minutes >= parseHm(cfg.dailyTime, 7 * 60 + 30)) {
-		messages.push(buildDailyMessage({ ...snap, timezone: snap.timezone ?? cfg.timezone }));
+		messages.push(buildDailyMessage({ ...snap, timezone: snap.timezone ?? cfg.timezone }, nowMs));
 		memory.lastDailyDateKey = clock.dateKey;
 	}
 

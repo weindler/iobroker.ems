@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { buildStatisticsReport } from "../statistics/report";
 import { emptyDayRecord } from "../statistics/persist";
 import {
+	buildCarNeedDe,
 	buildDailyMessage,
 	emptyMemory,
 	evaluateNotifications,
@@ -173,16 +174,29 @@ describe("Tagesbericht mit Auto und Statistik", () => {
 			carAdvice: { recommend: true, textDe: "", windowStartIso: "2026-12-13T02:45:00.000Z", windowEndIso: "2026-12-13T05:45:00.000Z", windowAvgCt: 28.2 },
 			report,
 			timezone: "Europe/Berlin",
-		});
+		}, Date.parse("2026-12-12T20:00:00Z"));
 		assert.equal(m.title, "EMS · Tagesbericht");
 		assert.match(m.message, /Heute 2 kWh Sonne erwartet/);
 		assert.match(m.message, /Auto bis 80 % \(evcc-Limit\): noch 18,5 kWh/);
 		assert.match(m.message, /ca\. 5,22 €/);
-		assert.match(m.message, /Bitte bis 03:45 Uhr anstecken/);
+		assert.match(m.message, /Bitte bis So\.? 03:45 Uhr anstecken/);
 		assert.match(m.message, /Netzbezug: 18,0 kWh · 6,30 €/);
 		assert.match(m.message, /Gestern: 12,0 kWh · 3,60 € · Ø 30,0 ct/);
 		assert.match(m.message, /Monat Dezember: 12,0 kWh/);
 		assert.match(m.message, /Jahr 2026/);
 		assert.ok(m.message.length < 4096);
+	});
+
+	it("Fall 14.12.: kein Anstecken-Hinweis, wenn Laden nicht nötig oder das Fenster schon vorbei ist", () => {
+		const base: NotifySnapshot = {
+			...snap, carConnected: false, carSocPct: 75, carLimitPct: 80, carRemainingKwh: 4.5, timezone: "Europe/Berlin",
+			carAdvice: { recommend: false, textDe: "", windowStartIso: "2026-12-15T01:15:00.000Z", windowEndIso: null, windowAvgCt: 32.8 },
+		};
+		const at0730 = Date.parse("2026-12-14T06:30:00Z");
+		assert.doesNotMatch(buildCarNeedDe(base, at0730), /anstecken/);
+		const past = { ...base, carAdvice: { ...base.carAdvice!, recommend: true, windowStartIso: "2026-12-14T01:15:00.000Z" } };
+		assert.doesNotMatch(buildCarNeedDe(past, at0730), /anstecken/);
+		const today = { ...base, carAdvice: { ...base.carAdvice!, recommend: true, windowStartIso: "2026-12-14T21:00:00.000Z" } };
+		assert.match(buildCarNeedDe(today, at0730), /Bitte bis heute 22:00 Uhr anstecken/);
 	});
 });

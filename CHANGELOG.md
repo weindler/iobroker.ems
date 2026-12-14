@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Behoben
+- **PV „heute erwartet“ nicht mehr absurd niedrig:** Die Schutzregel mit der Zweitquelle (BrightSky) senkt die PV-Prognose höchstens noch auf die Hälfte des Hauptforecasts. Am 14.12. hatte ein Ausreißer der Zweitquelle (0,146 statt 1,83 kWh) die Erwartung auf 0,1 kWh gedrückt, tatsächlich kamen über 1,7 kWh.
+- „Heute erwartet“ ist nie kleiner als der bereits erzeugte PV-Ertrag.
+- **Tagesbericht Auto:** Der Hinweis „Bitte bis … anstecken“ erscheint nur noch, wenn Laden empfohlen ist und das Fenster noch bevorsteht. Liegt es nicht heute, steht der Wochentag dabei (z. B. „Di. 02:15 Uhr“). Kein Widerspruch mehr zu „Laden nicht nötig“.
+
 ### Geändert
 - **Keine Fehlalarme mehr beim Sonnen-Neustart:** Die Störungsmeldung „Der Adapter meldet den Zustand …“ kommt erst, wenn der Zustand länger als 10 Minuten nicht „ok“ ist. Kurze Aussetzer (z. B. der tägliche Neustart der Sonnen um ~00:12, ca. 1 Minute) lösen keine Push-Nachricht mehr aus.
 - Die Meldung nennt jetzt, welcher Wert fehlt, und wie lange schon.

@@ -22,7 +22,7 @@ describe("pv_bias Zweitquelle — Guard", () => {
 			sampleDays14d: 1,
 		});
 		assert.equal(r.guardTomorrow, true);
-		assert.equal(r.correctedTomorrowKwh, 9.66);
+		assert.equal(r.correctedTomorrowKwh, 9.781); // höchstens auf die Hälfte von 19,562
 		assert.equal(r.guardToday, true); // 8,12 > 6,329 × 1,25
 		assert.equal(r.correctedTodayKwh, 6.329);
 	});
@@ -53,6 +53,19 @@ describe("pv_bias Zweitquelle — Guard", () => {
 		});
 		assert.equal(r.guardTomorrow, false);
 		assert.equal(r.correctedTomorrowKwh, 20);
+	});
+
+	it("Fall 14.12.: Ausreißer der Zweitquelle (0,146 statt 1,83) senkt höchstens auf die Hälfte", () => {
+		const r = applyAltSourceGuard({
+			correctedTodayKwh: 1.834,
+			correctedTomorrowKwh: null,
+			altTodayKwh: 0.146,
+			altTomorrowKwh: null,
+			confidencePct: 30,
+			sampleDays14d: 2,
+		});
+		assert.equal(r.guardToday, true);
+		assert.equal(r.correctedTodayKwh, 0.917);
 	});
 
 	it("fehlende/ungültige Zweitquelle → unverändert, nie erfundene Werte", () => {

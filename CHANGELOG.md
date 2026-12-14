@@ -9,6 +9,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 ## [Unreleased]
 
 ### Geändert
+- **Keine Fehlalarme mehr beim Sonnen-Neustart:** Die Störungsmeldung „Der Adapter meldet den Zustand …“ kommt erst, wenn der Zustand länger als 10 Minuten nicht „ok“ ist. Kurze Aussetzer (z. B. der tägliche Neustart der Sonnen um ~00:12, ca. 1 Minute) lösen keine Push-Nachricht mehr aus.
+- Die Meldung nennt jetzt, welcher Wert fehlt, und wie lange schon.
+
+### Geändert
 - **Batterie und Wallbox nur noch im Viertelstunden-Takt:** Kurz vor jeder Viertelstunde (hh:00/15/30/45) wird einmal fest neu geplant. Innerhalb eines laufenden Viertels bleibt die Zuteilung für Batterie und Wallbox unverändert – Zwischen-Neuplanungen (Heizstab, Klima, Preisnachträge) können eine laufende Netzladung nicht mehr mitten im Viertel abbrechen (Fall 13.12. um 06:06 Uhr) und auch keine neue Ladung mitten im Viertel einschieben.
 - Ausnahmen: Auto abgesteckt (Wallbox-Zuteilung fällt sofort weg), manueller Eingriff oder Wechsel der Ausführungsart (neuer Plan gilt sofort).
 

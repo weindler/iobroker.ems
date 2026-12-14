@@ -56,7 +56,7 @@ async function readVal(host, id) {
 const asNum = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const asBool = (v) => (typeof v === "boolean" ? v : v === 1 ? true : v === 0 ? false : null);
 async function readNotifySnapshot(host) {
-    const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice, remaining, reportRaw] = await Promise.all([
+    const [pvToday, pvTomorrow, soc, minSoc, price, plan, conn, chg, carSoc, lim, fault, faultReason, health, plain, advice, remaining, reportRaw, safetySummary] = await Promise.all([
         readVal(host, "learning.pv_bias.expected_today_kwh"),
         readVal(host, "learning.pv_bias.corrected_tomorrow_kwh"),
         readVal(host, "live.battery.soc_pct"),
@@ -74,6 +74,7 @@ async function readNotifySnapshot(host) {
         readVal(host, "operator.car_advice_json"),
         readVal(host, "addons.wallbox.status.evcc.charge_remaining_energy_kwh"),
         readVal(host, "statistics.report_json"),
+        readVal(host, "execution.safety.summary_de"),
     ]);
     let report = null;
     if (typeof reportRaw === "string" && reportRaw.startsWith("{")) {
@@ -118,6 +119,10 @@ async function readNotifySnapshot(host) {
         wallboxFaultActive: asBool(fault) === true,
         wallboxFaultReasonDe: typeof faultReason === "string" ? faultReason : "",
         health: typeof health === "string" ? health : "",
+        healthDetailDe: (() => {
+            const m = typeof safetySummary === "string" ? /Fehlend\/leer:[^]*$/.exec(safetySummary) : null;
+            return m ? m[0].slice(0, 200) : "";
+        })(),
         plainTextDe: typeof plain === "string" ? plain : "",
         carAdvice,
         carRemainingKwh: asNum(remaining),
@@ -136,6 +141,7 @@ async function loadMemory(host) {
             prevCarCharging: typeof p.prevCarCharging === "boolean" ? p.prevCarCharging : null,
             lastAlertAtMs: p.lastAlertAtMs && typeof p.lastAlertAtMs === "object" ? p.lastAlertAtMs : {},
             lastCarTipDateKey: typeof p.lastCarTipDateKey === "string" ? p.lastCarTipDateKey : "",
+            healthBadSinceMs: typeof p.healthBadSinceMs === "number" ? p.healthBadSinceMs : null,
         };
     }
     catch {

@@ -38,6 +38,8 @@ export type NotifySnapshot = {
 	wallboxFaultActive: boolean;
 	wallboxFaultReasonDe: string;
 	health: string;
+	/** Was fehlt, wenn health nicht ok ist (aus execution.safety.summary_de). */
+	healthDetailDe?: string;
 	/** Plan in Klartext (operator.plain_text_de). */
 	plainTextDe?: string;
 	/** Anstecken-Tipp (operator.car_advice_json). */
@@ -61,6 +63,8 @@ export type NotifyMemory = {
 	prevCarCharging: boolean | null;
 	lastAlertAtMs: Record<string, number>;
 	lastCarTipDateKey?: string;
+	/** Seit wann der Adapter-Zustand nicht „ok“ ist (für die 10-Minuten-Verzögerung). */
+	healthBadSinceMs?: number | null;
 };
 
 export type NotifyMessage = {
@@ -73,6 +77,8 @@ export type NotifyMessage = {
 };
 
 export const ALERT_MIN_SPACING_MS = 6 * 3_600_000;
+/** Zustandsmeldung erst, wenn der Zustand so lange nicht „ok“ ist (z. B. Sonnen-Neustart ~1 Min. ignorieren). */
+export const HEALTH_ALERT_DELAY_MS = 10 * 60_000;
 export const BATTERY_LOW_REARM_MARGIN_PCT = 10;
 
 export function emptyMemory(): NotifyMemory {
@@ -281,7 +287,18 @@ export function evaluateNotifications(
 		}
 		const h = (snap.health || "").toLowerCase();
 		if (h && !["ok", "healthy", "initializing", "starting", ""].includes(h)) {
-			alerts.push({ key: "health", text: `Der Adapter meldet den Zustand „${snap.health}".` });
+			const since = memory.healthBadSinceMs ?? nowMs;
+			memory.healthBadSinceMs = since;
+			if (nowMs - since >= HEALTH_ALERT_DELAY_MS) {
+				const mins = Math.round((nowMs - since) / 60_000);
+				const detail = snap.healthDetailDe ? ` ${snap.healthDetailDe}` : "";
+				alerts.push({
+					key: "health",
+					text: `Der Adapter meldet seit ${mins} Minuten den Zustand „${snap.health}".${detail}`,
+				});
+			}
+		} else {
+			memory.healthBadSinceMs = null;
 		}
 		for (const a of alerts) {
 			const last = memory.lastAlertAtMs[a.key] ?? 0;

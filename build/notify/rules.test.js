@@ -94,6 +94,22 @@ const at = (hhmmUtc) => Date.parse(`2026-11-15T${hhmmUtc}:00Z`);
         const r2 = (0, rules_1.evaluateNotifications)(bad, cfg, r1.memory, at("23:40"));
         strict_1.default.equal(r2.messages.filter((m) => m.kind === "alert").length, 0);
     });
+    (0, node_test_1.it)("Zustand „partial“ meldet erst nach 10 Minuten (Sonnen-Neustart ~1 Min. = kein Alarm)", () => {
+        const bad = { ...snap, health: "partial", healthDetailDe: "Fehlend/leer: Batterie SOC (kein Wert)" };
+        const r1 = (0, rules_1.evaluateNotifications)(bad, cfg, (0, rules_1.emptyMemory)(), at("23:12"));
+        strict_1.default.equal(r1.messages.filter((m) => m.kind === "alert").length, 0);
+        // eine Minute später wieder ok → Zähler zurück, kein Alarm
+        const r2 = (0, rules_1.evaluateNotifications)(snap, cfg, r1.memory, at("23:13"));
+        strict_1.default.equal(r2.messages.filter((m) => m.kind === "alert").length, 0);
+        const r3 = (0, rules_1.evaluateNotifications)(bad, cfg, r2.memory, at("23:20"));
+        strict_1.default.equal(r3.messages.filter((m) => m.kind === "alert").length, 0);
+        // dauerhaft gestört: nach 10 Minuten kommt die Meldung mit Angabe, was fehlt
+        const r4 = (0, rules_1.evaluateNotifications)(bad, cfg, r3.memory, at("23:30"));
+        const alert = r4.messages.find((m) => m.kind === "alert");
+        strict_1.default.ok(alert);
+        strict_1.default.match(alert.message, /seit 10 Minuten/);
+        strict_1.default.match(alert.message, /Batterie SOC/);
+    });
     (0, node_test_1.it)("Tagesausblick ohne Daten bleibt lesbar", () => {
         const m = (0, rules_1.buildDailyMessage)({ ...snap, pvTodayKwh: null, pvTomorrowKwh: null, batterySocPct: null, priceNowCt: null, carConnected: false });
         strict_1.default.match(m.message, /noch keine Prognose/);

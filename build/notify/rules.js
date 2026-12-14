@@ -4,7 +4,7 @@
  * Versand und State-Zugriff liegen in index.ts.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.BATTERY_LOW_REARM_MARGIN_PCT = exports.ALERT_MIN_SPACING_MS = void 0;
+exports.BATTERY_LOW_REARM_MARGIN_PCT = exports.HEALTH_ALERT_DELAY_MS = exports.ALERT_MIN_SPACING_MS = void 0;
 exports.emptyMemory = emptyMemory;
 exports.parseHm = parseHm;
 exports.localClock = localClock;
@@ -14,6 +14,8 @@ exports.buildReportDe = buildReportDe;
 exports.buildDailyMessage = buildDailyMessage;
 exports.evaluateNotifications = evaluateNotifications;
 exports.ALERT_MIN_SPACING_MS = 6 * 3_600_000;
+/** Zustandsmeldung erst, wenn der Zustand so lange nicht „ok“ ist (z. B. Sonnen-Neustart ~1 Min. ignorieren). */
+exports.HEALTH_ALERT_DELAY_MS = 10 * 60_000;
 exports.BATTERY_LOW_REARM_MARGIN_PCT = 10;
 function emptyMemory() {
     return { lastDailyDateKey: "", batteryLowArmed: true, prevCarCharging: null, lastAlertAtMs: {} };
@@ -213,7 +215,19 @@ function evaluateNotifications(snap, cfg, memoryIn, nowMs) {
         }
         const h = (snap.health || "").toLowerCase();
         if (h && !["ok", "healthy", "initializing", "starting", ""].includes(h)) {
-            alerts.push({ key: "health", text: `Der Adapter meldet den Zustand „${snap.health}".` });
+            const since = memory.healthBadSinceMs ?? nowMs;
+            memory.healthBadSinceMs = since;
+            if (nowMs - since >= exports.HEALTH_ALERT_DELAY_MS) {
+                const mins = Math.round((nowMs - since) / 60_000);
+                const detail = snap.healthDetailDe ? ` ${snap.healthDetailDe}` : "";
+                alerts.push({
+                    key: "health",
+                    text: `Der Adapter meldet seit ${mins} Minuten den Zustand „${snap.health}".${detail}`,
+                });
+            }
+        }
+        else {
+            memory.healthBadSinceMs = null;
         }
         for (const a of alerts) {
             const last = memory.lastAlertAtMs[a.key] ?? 0;

@@ -32,6 +32,7 @@ exports.formatGridBalanceExplain = formatGridBalanceExplain;
 exports.isCompetingEmsBatteryAction = isCompetingEmsBatteryAction;
 exports.evaluateGridBalanceSafety = evaluateGridBalanceSafety;
 exports.withGridImportExplain = withGridImportExplain;
+exports.gridBalanceSocAtFloor = gridBalanceSocAtFloor;
 const charge_hold_1 = require("../wallbox/charge_hold");
 const grid_balance_1 = require("./grid_balance");
 exports.GRID_BALANCE_EXECUTION_ENABLED = true;
@@ -135,6 +136,8 @@ function firstBlock(input) {
         return { reason: "source_offline", authority: "safety" };
     if (input.sourceStale)
         return { reason: "source_stale", authority: "safety" };
+    if (input.socAtFloor)
+        return { reason: "soc_at_min", authority: "safety" };
     if (!input.adminEnabled)
         return { reason: "disabled", authority: "none" };
     if (input.externalEvAuthority || input.evConflictKind === "ev_external") {
@@ -211,4 +214,14 @@ function withGridImportExplain(result, gridImportW, priceNowCt, priceMinCt) {
             gridImportW,
         }),
     };
+}
+/**
+ * Ladestand am Puffer: Admin-Wert „Backup-Puffer im Normalbetrieb“ bzw. Hardware-Mindest-SOC (das Höhere).
+ * Unbekannter Ladestand → sperren.
+ */
+function gridBalanceSocAtFloor(socPct, bufferPct, minSocPct) {
+    if (socPct == null || !Number.isFinite(socPct))
+        return true;
+    const floor = Math.max(bufferPct ?? 0, minSocPct ?? 0);
+    return socPct <= floor;
 }

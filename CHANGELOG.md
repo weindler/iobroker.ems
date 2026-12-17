@@ -9,6 +9,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 ## [Unreleased]
 
 ### Behoben
+- **Netzausgleich entlädt nicht mehr unter den Backup-Puffer:** Der Netzausgleich gibt der Sonnen einen eigenen Entladebefehl und hat dabei den Ladestand nicht geprüft – am 17.12. lief die Batterie abends bei 40 ct auf 8 %, obwohl der Puffer 10 % ist. Jetzt stoppt der Netzausgleich, sobald der Ladestand den im Admin eingestellten „Backup-Puffer im Normalbetrieb“ erreicht (bzw. den Hardware-Mindest-SOC, wenn der höher ist), und gibt den Entladebefehl mit 0 W frei. Ist der Ladestand unbekannt, entlädt er ebenfalls nicht.
+
+### Behoben
 - **Batterie folgt jetzt Viertelstunde für Viertelstunde der Preisrechnung:** Die Rechnung entscheidet für jede Viertelstunde „aus dem Netz laden“, „halten“ oder „normal“ (Eigenverbrauch). Bisher wurde das auf ein einziges Haltefenster zusammengefasst – dadurch wurde in der Nacht 16./17.12. zweimal bei 28 ct geladen und gleich wieder bei 28 ct ins Haus entladen, statt die Energie für die teuren Stunden aufzuheben.
 - Halten gilt, solange es sich rechnet: im Winter (wenig PV) wird bei günstigem Preis gehalten, im Sommer entlädt die Batterie nachts normal, weil die PV sie am nächsten Tag ohnehin füllt.
 - Rundungsreste bei PV-Überschuss (0,01 kWh) zählen nicht mehr als Netzladung; sie hatten das Haltefenster auf die Mittagszeit verschoben.

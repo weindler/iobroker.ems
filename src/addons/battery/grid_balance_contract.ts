@@ -75,6 +75,11 @@ export interface GridBalanceSafetyInput {
 	externalEvAuthority: boolean;
 	/** One-shot: regular setpoint only. Session 0-release does not use this. */
 	liveTestPermit?: boolean;
+	/**
+	 * Ladestand am Backup-Puffer/Mindest-SOC: Netzausgleich darf nicht weiter entladen.
+	 * Ein direkter Entladebefehl umgeht sonst die Puffergrenze der Sonnen (Fall 17.12.: 8 % bei 10 % Puffer).
+	 */
+	socAtFloor?: boolean;
 }
 
 export interface GridBalanceSafetyResult {
@@ -210,6 +215,7 @@ function firstBlock(input: GridBalanceSafetyInput): { reason: string; authority:
 	if (!input.addonLive) return { reason: "addon_dryrun", authority: "safety" };
 	if (input.sourceOffline) return { reason: "source_offline", authority: "safety" };
 	if (input.sourceStale) return { reason: "source_stale", authority: "safety" };
+	if (input.socAtFloor) return { reason: "soc_at_min", authority: "safety" };
 	if (!input.adminEnabled) return { reason: "disabled", authority: "none" };
 	if (input.externalEvAuthority || input.evConflictKind === "ev_external") {
 		return { reason: "external_ev_authority", authority: "external_ev" };
@@ -296,4 +302,14 @@ export function withGridImportExplain(
 			gridImportW,
 		}),
 	};
+}
+
+/**
+ * Ladestand am Puffer: Admin-Wert „Backup-Puffer im Normalbetrieb“ bzw. Hardware-Mindest-SOC (das Höhere).
+ * Unbekannter Ladestand → sperren.
+ */
+export function gridBalanceSocAtFloor(socPct: number | null | undefined, bufferPct: number | null | undefined, minSocPct: number | null | undefined): boolean {
+	if (socPct == null || !Number.isFinite(socPct)) return true;
+	const floor = Math.max(bufferPct ?? 0, minSocPct ?? 0);
+	return socPct <= floor;
 }

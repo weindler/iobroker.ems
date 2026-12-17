@@ -7,6 +7,7 @@ import {
 	GRID_BALANCE_EXECUTION_ENABLED,
 	classifyGridBalanceEvConflict,
 	evaluateGridBalanceSafety,
+	gridBalanceSocAtFloor,
 	type GridBalanceSafetyInput,
 } from "./grid_balance_contract.js";
 import {
@@ -362,6 +363,39 @@ describe("grid balance live hardening v0.1.289", () => {
 			assert.equal(d.writePowerW, 0, name);
 			assert.equal(d.ownsSetpointNext, false, name);
 		}
+	});
+
+	it("Fall 17.12.: am Backup-Puffer (10 %) entlädt der Netzausgleich nicht weiter und gibt 0 W frei", () => {
+		const atFloor = evaluateGridBalanceTick(
+			tick({
+				ownsSetpoint: true,
+				lastWrittenW: 300,
+				lastWriteAtMs: 9000,
+				safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: gridBalanceSocAtFloor(8, 10, 10) }),
+			}),
+		);
+		assert.equal(atFloor.blockReason, "soc_at_min");
+		assert.equal(atFloor.shouldWrite, false);
+		assert.equal(atFloor.shouldRelease, true);
+		assert.equal(atFloor.writePowerW, 0);
+		const atBuffer = evaluateGridBalanceTick(
+			tick({ safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: gridBalanceSocAtFloor(10, 10, 10) }) }),
+		);
+		assert.equal(atBuffer.shouldWrite, false, "genau am Admin-Puffer kein Entladebefehl");
+		const puffer20 = evaluateGridBalanceTick(
+			tick({ safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: gridBalanceSocAtFloor(18, 20, 10) }) }),
+		);
+		assert.equal(puffer20.shouldWrite, false, "Admin-Puffer 20 %: bei 18 % kein Entladebefehl");
+		const ok = evaluateGridBalanceTick(
+			tick({ safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: gridBalanceSocAtFloor(25, 10, 10) }) }),
+		);
+		assert.equal(ok.shouldWrite, true, "über dem Puffer läuft der Netzausgleich normal");
+	});
+
+	it("Puffergrenze: unbekannter Ladestand sperrt, höhere Grenze aus Mindest-SOC gilt", () => {
+		assert.equal(gridBalanceSocAtFloor(null, 10, 10), true);
+		assert.equal(gridBalanceSocAtFloor(14, 10, 15), true);
+		assert.equal(gridBalanceSocAtFloor(11, 10, null), false);
 	});
 
 	it("L15: GB Ownership entsteht nur nach eigenem Write", () => {

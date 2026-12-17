@@ -301,6 +301,29 @@ function tick(over = {}) {
             strict_1.default.equal(d.ownsSetpointNext, false, name);
         }
     });
+    (0, node_test_1.it)("Fall 17.12.: am Backup-Puffer (10 %) entlädt der Netzausgleich nicht weiter und gibt 0 W frei", () => {
+        const atFloor = (0, grid_balance_power_js_1.evaluateGridBalanceTick)(tick({
+            ownsSetpoint: true,
+            lastWrittenW: 300,
+            lastWriteAtMs: 9000,
+            safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: (0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(8, 10, 10) }),
+        }));
+        strict_1.default.equal(atFloor.blockReason, "soc_at_min");
+        strict_1.default.equal(atFloor.shouldWrite, false);
+        strict_1.default.equal(atFloor.shouldRelease, true);
+        strict_1.default.equal(atFloor.writePowerW, 0);
+        const atBuffer = (0, grid_balance_power_js_1.evaluateGridBalanceTick)(tick({ safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: (0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(10, 10, 10) }) }));
+        strict_1.default.equal(atBuffer.shouldWrite, false, "genau am Admin-Puffer kein Entladebefehl");
+        const puffer20 = (0, grid_balance_power_js_1.evaluateGridBalanceTick)(tick({ safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: (0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(18, 20, 10) }) }));
+        strict_1.default.equal(puffer20.shouldWrite, false, "Admin-Puffer 20 %: bei 18 % kein Entladebefehl");
+        const ok = (0, grid_balance_power_js_1.evaluateGridBalanceTick)(tick({ safety: safety({ priceNowCt: 40, economicsUsable: true, socAtFloor: (0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(25, 10, 10) }) }));
+        strict_1.default.equal(ok.shouldWrite, true, "über dem Puffer läuft der Netzausgleich normal");
+    });
+    (0, node_test_1.it)("Puffergrenze: unbekannter Ladestand sperrt, höhere Grenze aus Mindest-SOC gilt", () => {
+        strict_1.default.equal((0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(null, 10, 10), true);
+        strict_1.default.equal((0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(14, 10, 15), true);
+        strict_1.default.equal((0, grid_balance_contract_js_1.gridBalanceSocAtFloor)(11, 10, null), false);
+    });
     (0, node_test_1.it)("L15: GB Ownership entsteht nur nach eigenem Write", () => {
         const idle = (0, grid_balance_power_js_1.evaluateGridBalanceTick)(tick({ ownsSetpoint: false, consumptionW: 100, pvAcPowerW: 100, offsetW: 0 }));
         strict_1.default.equal(idle.ownsSetpointNext, false);

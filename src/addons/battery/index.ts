@@ -26,6 +26,7 @@ import { resolveController } from "./grid_balance";
 import {
 	GRID_BALANCE_EXECUTION_ENABLED,
 	classifyGridBalanceEvConflict,
+	gridBalanceSocAtFloor,
 	type GridBalanceSafetyInput,
 	type GridBalanceSafetyResult,
 } from "./grid_balance_contract";
@@ -1262,6 +1263,8 @@ async function controlTickInner(host: Host): Promise<void> {
 		economicsUsable: (await host.getStateAsync("planner.battery_discharge.economics_usable"))?.val === true,
 		evConflictKind: evConflict.kind,
 		externalEvAuthority: (evAuthority ?? "").toLowerCase() === "external",
+		// Nicht unter den Backup-Puffer aus dem Admin (bzw. Hardware-Mindest-SOC) entladen.
+		socAtFloor: gridBalanceSocAtFloor(snapshot.telemetry.socPct, config.backupBufferNormalPct, snapshot.limits.minSocPct),
 	};
 	const gbSession = getBatterySetpointSession();
 	const leavingLiveWithOwnership =

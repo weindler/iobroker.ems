@@ -1045,6 +1045,8 @@ async function controlTickInner(host) {
         economicsUsable: (await host.getStateAsync("planner.battery_discharge.economics_usable"))?.val === true,
         evConflictKind: evConflict.kind,
         externalEvAuthority: (evAuthority ?? "").toLowerCase() === "external",
+        // Nicht unter den Backup-Puffer aus dem Admin (bzw. Hardware-Mindest-SOC) entladen.
+        socAtFloor: (0, grid_balance_contract_1.gridBalanceSocAtFloor)(snapshot.telemetry.socPct, config.backupBufferNormalPct, snapshot.limits.minSocPct),
     };
     const gbSession = (0, setpoint_session_1.getBatterySetpointSession)();
     const leavingLiveWithOwnership = gridBalanceOwnsSetpoint &&

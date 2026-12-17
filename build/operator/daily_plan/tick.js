@@ -88,6 +88,7 @@ const from_forecast_context_1 = require("./unified/from_forecast_context");
 const cadence_1 = require("./unified/cadence");
 const materiality_1 = require("./unified/materiality");
 const quarter_freeze_1 = require("./unified/quarter_freeze");
+const battery_price_bridge_1 = require("./unified/battery_price_bridge");
 const climate_predictive_1 = require("../planning/climate_predictive");
 function acDemandDigestFromUnits(units) {
     if (!units?.length)
@@ -1038,6 +1039,20 @@ async function runDailyPlanTick(host, forecastPlan) {
         };
     }
     if (!decision.shouldReplan) {
+        /*
+         * Halten je Viertelstunde auch ohne Neuplanung nachführen: der Viertelstunden-Plan entsteht bis zu
+         * 90 s vor Viertelbeginn, die Entscheidung des neuen Viertels muss ab Viertelbeginn gelten.
+         */
+        try {
+            // Nur mit frischem Plan (Viertelstunden-Takt ⇒ höchstens ~15 Min alt); sonst läuft der Heartbeat aus.
+            if (lastUnifiedPlan?.batteryPriceBridge && lastReplanAtMs != null && now.getTime() - lastReplanAtMs < 30 * 60_000) {
+                await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, (0, battery_price_bridge_1.priceHoldUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
+                await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
+            }
+        }
+        catch (e) {
+            host.log?.warn?.(`price hold: ${String(e)}`);
+        }
         try {
             await (0, publish_1.publishOperationalAssessment)(host, {
                 now,
@@ -1522,10 +1537,8 @@ async function runDailyPlanTick(host, forecastPlan) {
         }
         const publishReasonDe = `${plan.reasonDe}${ihAcReasonSuffix}`.slice(0, 480);
         const bridgeHold = lastUnifiedPlan?.batteryPriceBridge;
-        const holdUntil = bridgeHold?.usable && bridgeHold.holdStartIso && bridgeHold.holdEndIso &&
-            now.getTime() >= Date.parse(bridgeHold.holdStartIso) &&
-            now.getTime() < Date.parse(bridgeHold.holdEndIso)
-            ? bridgeHold.holdEndIso : "";
+        // Halten folgt der Viertelstunden-Entscheidung der Preisrechnung (nicht einem einzigen Fenster).
+        const holdUntil = (0, battery_price_bridge_1.priceHoldUntilIso)(bridgeHold, now.getTime());
         await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, holdUntil);
         await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceTargetSocPct, bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);
         await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });

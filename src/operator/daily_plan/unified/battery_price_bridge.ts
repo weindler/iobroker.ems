@@ -33,8 +33,18 @@ export type PriceBridgeInput = {
 	gentleCharge?: boolean;
 };
 
+/** Entscheidung der Rechnung für eine Viertelstunde. */
+export type PriceBridgeSlotAction = {
+	startIso: string;
+	endIso: string;
+	/** grid_charge = aus dem Netz laden, hold = nicht entladen, normal = Eigenverbrauch (PV laden / ins Haus entladen). */
+	action: "grid_charge" | "hold" | "normal";
+};
+
 export type PriceBridgeDecision = {
 	usable: boolean;
+	/** Je Viertelstunde laden / halten / normal — direkt aus der Optimierung, nicht zu einem Fenster zusammengefasst. */
+	slotActions?: PriceBridgeSlotAction[];
 	targetSocPct: number | null;
 	gridEnergyKwh: number;
 	chargeStartIso: string | null;
@@ -52,7 +62,7 @@ function plan0Published(slots: PriceBridgeSlot[], end: number): number {
 }
 
 function unavailable(reasonDe: string): PriceBridgeDecision {
-	return { usable: false, targetSocPct: null, gridEnergyKwh: 0, chargeStartIso: null,
+	return { usable: false, slotActions: [], targetSocPct: null, gridEnergyKwh: 0, chargeStartIso: null,
 		chargeEndIso: null, peakStartIso: null, holdStartIso: null, holdEndIso: null, reasonDe };
 }
 
@@ -66,10 +76,27 @@ export const MIN_BENEFIT_CT_PER_GRID_KWH = 2;
 /** Weniger Netzladung lohnt keine Ladesequenz. */
 const MIN_GRID_CHARGE_KWH = 0.2;
 const DEFAULT_EXPORT_CT = 8;
+/**
+ * Netzanteil je Viertelstunde, ab dem es eine echte Netzladung ist. Darunter sind es Rundungsreste
+ * des Rasters bei PV-Überschuss (Fall 17.12.: 0,01 kWh „Netz“ mittags verschob das Haltefenster).
+ */
+export const GRID_SLOT_MIN_KWH = 0.05;
 
+/**
+ * Preisbrücke: Optimierung über alle bekannten Viertelstunden. Lohnt sich die Netzladung nicht,
+ * wird ohne Netzladung neu gerechnet — das Halten allein kann sich trotzdem lohnen.
+ */
 export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDecision {
-	if (input.mode === "off") return unavailable("Batterieoptimierung ausgeschaltet.");
-	if (input.priceSource !== "dynamic_tariff") return unavailable("Keine veröffentlichten Tibber-Preise für eine verbindliche Netzladung.");
+	const withGrid = planBridgeCore(input, true);
+	if (withGrid.decision.usable || !withGrid.retryWithoutGrid) return withGrid.decision;
+	const holdOnly = planBridgeCore(input, false);
+	return holdOnly.decision.usable ? holdOnly.decision : withGrid.decision;
+}
+
+function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean): { decision: PriceBridgeDecision; retryWithoutGrid: boolean } {
+	const done = (decision: PriceBridgeDecision, retryWithoutGrid = false) => ({ decision, retryWithoutGrid });
+	if (input.mode === "off") return done(unavailable("Batterieoptimierung ausgeschaltet."));
+	if (input.priceSource !== "dynamic_tariff") return done(unavailable("Keine veröffentlichten Tibber-Preise für eine verbindliche Netzladung."));
 	const { capacityKwh: cap, chargeEfficiency: etaC, dischargeEfficiency: etaD } = input;
 	if (cap == null || cap <= 0 || input.socPct == null || input.minSocPct == null || input.maxSocPct == null ||
 		etaC == null || etaC <= 0 || etaC > 1 || etaD == null || etaD <= 0 || etaD > 1 ||
@@ -83,23 +110,23 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 		if (input.wearCtPerKwh == null || input.wearCtPerKwh < 0) missing.push("Verschleißkosten");
 		if (input.nightKwh == null) missing.push("gelernter Nachtverbrauch");
 		if (input.pvConfidencePct == null) missing.push("Sicherheit der PV-Prognose");
-		return unavailable(`Noch nicht berechenbar, es fehlt: ${missing.join(", ")}.`);
+		return done(unavailable(`Noch nicht berechenbar, es fehlt: ${missing.join(", ")}.`));
 	}
 	const slots = input.slots.filter(s => Date.parse(s.endIso) > input.nowMs);
-	if (slots.length < 4) return unavailable("PV- oder Hausprognose im Planungsfenster unvollständig.");
+	if (slots.length < 4) return done(unavailable("PV- oder Hausprognose im Planungsfenster unvollständig."));
 	// Tibber veröffentlicht kürzer als der PV-Ausblick: unbekannte spätere Preise werden nie geschätzt.
 	const pricedEnd = slots.findIndex(s => s.importCt == null || !Number.isFinite(s.importCt));
 	const publishedEnd = pricedEnd < 0 ? slots.length : pricedEnd;
 	const publishedCount = plan0Published(slots, publishedEnd);
-	if (publishedCount < 4) return unavailable("Veröffentlichte Preise reichen nicht für eine Netzladeentscheidung.");
+	if (publishedCount < 4) return done(unavailable("Veröffentlichte Preise reichen nicht für eine Netzladeentscheidung."));
 	const plan = slots.slice(0, publishedEnd);
 	if (plan.some(s => s.pvKwh == null || s.houseKwh == null || !Number.isFinite(s.pvKwh) || !Number.isFinite(s.houseKwh)))
-		return unavailable("PV- oder Hausprognose im Planungsfenster unvollständig.");
+		return done(unavailable("PV- oder Hausprognose im Planungsfenster unvollständig."));
 
 	const confidence = Math.max(0.2, Math.min(1, input.pvConfidencePct / 100));
 	const eMin = cap * input.minSocPct / 100;
 	const eMax = cap * input.maxSocPct / 100;
-	if (!(eMax > eMin)) return unavailable("Ladegrenzen der Batterie ungültig.");
+	if (!(eMax > eMin)) return done(unavailable("Ladegrenzen der Batterie ungültig."));
 	// Raster ~0,02 kWh, damit auch kleine Viertelstunden-Defizite (um 0,1 kWh) abbildbar sind.
 	const levels = Math.max(8, Math.min(900, Math.ceil((eMax - eMin) / 0.02)));
 	const step = (eMax - eMin) / levels;
@@ -143,7 +170,7 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 			if (out > outMax[i]! + eps) return null;
 		}
 		const gridPart = Math.max(0, inKwh - pvFree[i]!);
-		if (gridPart > eps && (!s.gridAllowed || s.forecast)) return null;
+		if (gridPart > eps && (!allowGrid || !s.gridAllowed || s.forecast)) return null;
 		// Im Handbetrieb gilt der Ladewert für die ganze Ladung (Netz + PV) — Ladekurve begrenzt.
 		if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k) + eps) return null;
 		const net = demand[i]! + inKwh - out;
@@ -179,7 +206,7 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 		const total = cur[k]! - terminalCtPerKwhStored * k * step;
 		if (cur[k]! < INF && total < bestCost - 1e-9) { bestCost = total; bestK = k; }
 	}
-	if (bestK < 0) return unavailable("Kein zulässiger Batterieplan im bekannten Preisfenster.");
+	if (bestK < 0) return done(unavailable("Kein zulässiger Batterieplan im bekannten Preisfenster."));
 	const path: number[] = new Array(nSlots + 1);
 	path[nSlots] = bestK;
 	for (let i = nSlots - 1; i >= 0; i--) path[i] = parent[i * (levels + 1) + path[i + 1]!]!;
@@ -203,42 +230,79 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 	baseCost -= terminalCtPerKwhStored * kB * step;
 	const benefitCt = baseCost - bestCost;
 
-	let first = -1, last = -1, gridKwh = 0;
+	let first = -1, last = -1, gridKwh = 0, gridKwhAll = 0;
 	for (let i = 0; i < nSlots; i++) {
 		const g = flows[i]!.gridPart;
-		if (g > 0.01 && (first < 0 || i === last + 1)) {
+		if (g >= GRID_SLOT_MIN_KWH) gridKwhAll += g;
+		if (g >= GRID_SLOT_MIN_KWH && (first < 0 || i === last + 1)) {
 			if (first < 0) first = i;
 			last = i;
 			gridKwh += g;
-		} else if (first >= 0) break;
+		}
 	}
-	const holdSlot = (i: number): boolean => Math.abs(flows[i]!.dS) <= eps && houseNet[i]! > eps && path[i]! > 0;
+	/** Viertelstunde halten: Rechnung entlädt nicht (oder höchstens die Hälfte dessen, was das Haus bräuchte). */
+	const holdSlot = (i: number): boolean =>
+		flows[i]!.gridPart < GRID_SLOT_MIN_KWH && flows[i]!.dS <= eps && houseNet[i]! > eps && path[i]! > 0 &&
+		flows[i]!.out < 0.5 * outMax[i]!;
+	const slotActions: PriceBridgeSlotAction[] = plan.map((s, i) => ({
+		startIso: s.startIso,
+		endIso: s.endIso,
+		// Spätere Netzladeblöcke führt erst ein späterer Plan aus; bis dahin dort nicht entladen.
+		action: flows[i]!.gridPart >= GRID_SLOT_MIN_KWH
+			? (first >= 0 && i >= first && i <= last ? "grid_charge" : "hold")
+			: holdSlot(i) ? "hold" : "normal",
+	}));
 	let holdFrom = -1, holdTo = -1;
 	for (let i = first >= 0 ? last + 1 : 0; i < nSlots; i++) {
 		if (holdSlot(i)) { if (holdFrom < 0) holdFrom = i; holdTo = i; }
 		else if (holdFrom >= 0) break;
 	}
 	const hasCharge = first >= 0 && gridKwh >= MIN_GRID_CHARGE_KWH;
-	const hasHold = holdFrom >= 0;
+	const hasHold = slotActions.some((a) => a.action === "hold");
+	// Die Rechnung hat mit Netzladung geplant, die wir nicht ausführen → ohne Netz neu rechnen.
+	const chargeRejected = gridKwhAll > 0 && (!hasCharge || benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh || benefitCt < MIN_BENEFIT_CT);
 	if ((!hasCharge && !hasHold) || benefitCt < MIN_BENEFIT_CT)
-		return unavailable("Preisvorteil nach Verlusten und Verschleiß nicht ausreichend.");
+		return done(unavailable("Preisvorteil nach Verlusten und Verschleiß nicht ausreichend."), chargeRejected);
 	if (hasCharge && benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh)
-		return unavailable(
+		return done(unavailable(
 			`Preisvorteil zu klein: rund ${Math.round(benefitCt)} ct für ${gridKwh.toFixed(1)} kWh Netzladung (mindestens ${MIN_BENEFIT_CT_PER_GRID_KWH} ct je kWh nötig).`,
-		);
+		), true);
+	if (!hasCharge && gridKwhAll > 0) return done(unavailable("Netzladung zu klein für eine Ladesequenz."), true);
 	let useFrom = -1;
 	for (let i = (hasCharge ? last + 1 : 0); i < nSlots; i++) if (flows[i]!.out > eps) { useFrom = i; break; }
-	const endIndex = hasCharge ? last : holdFrom;
+	const endIndex = hasCharge ? last : holdFrom >= 0 ? holdFrom : 0;
 	const targetStored = eMin + path[endIndex + 1]! * step;
-	return {
+	return done({
 		usable: true,
+		slotActions,
 		targetSocPct: hasCharge ? Math.round(targetStored / cap * 1000) / 10 : null,
 		gridEnergyKwh: hasCharge ? Math.round(gridKwh * 1000) / 1000 : 0,
 		chargeStartIso: hasCharge ? plan[first]!.startIso : null,
 		chargeEndIso: hasCharge ? plan[last]!.endIso : null,
-		peakStartIso: useFrom >= 0 ? plan[useFrom]!.startIso : (hasHold ? plan[holdTo]!.endIso : plan[nSlots - 1]!.endIso),
-		holdStartIso: hasHold ? plan[holdFrom]!.startIso : null,
-		holdEndIso: hasHold ? plan[holdTo]!.endIso : null,
-		reasonDe: `Optimierung über ${nSlots} bekannte Viertelstunden (Haus ${houseNet.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1)} kWh Netto-Bedarf nach PV, PV ${plan.reduce((a, s) => a + s.pvKwh! * confidence, 0).toFixed(1)} kWh gewichtet, Preis ${minPrice.toFixed(0)}–${Math.max(...plan.map(s => s.importCt!)).toFixed(0)} ct, Verluste ${Math.round((1 - etaC * etaD) * 100)} %, Verschleiß ${wearCt} ct/kWh, Sicherheitsmarge ${marginCt.toFixed(1)} ct/kWh): ${hasCharge ? `${gridKwh.toFixed(2)} kWh Netzladung bis ${Math.round(targetStored / cap * 100)} % Ziel-SOC` : "keine Netzladung"}${hasHold ? ", Entladung vor der teuren Phase aussetzen" : ""}; Vorteil gegenüber Eigenverbrauch rund ${Math.round(benefitCt)} ct.`,
-	};
+		peakStartIso: useFrom >= 0 ? plan[useFrom]!.startIso : (holdTo >= 0 ? plan[holdTo]!.endIso : plan[nSlots - 1]!.endIso),
+		holdStartIso: holdFrom >= 0 ? plan[holdFrom]!.startIso : null,
+		holdEndIso: holdFrom >= 0 ? plan[holdTo]!.endIso : null,
+		reasonDe: `Optimierung über ${nSlots} bekannte Viertelstunden (Haus ${houseNet.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1)} kWh Netto-Bedarf nach PV, PV ${plan.reduce((a, s) => a + s.pvKwh! * confidence, 0).toFixed(1)} kWh gewichtet, Preis ${minPrice.toFixed(0)}–${Math.max(...plan.map(s => s.importCt!)).toFixed(0)} ct, Verluste ${Math.round((1 - etaC * etaD) * 100)} %, Verschleiß ${wearCt} ct/kWh, Sicherheitsmarge ${marginCt.toFixed(1)} ct/kWh): ${hasCharge ? `${gridKwh.toFixed(2)} kWh Netzladung bis ${Math.round(targetStored / cap * 100)} % Ziel-SOC` : "keine Netzladung"}${hasHold ? ", Entladung in günstigen Viertelstunden aussetzen" : ""}; Vorteil gegenüber Eigenverbrauch rund ${Math.round(benefitCt)} ct.`,
+	});
+}
+
+/**
+ * Bis wann die Batterie jetzt laut Rechnung halten soll (ISO), "" = nicht halten.
+ * Maßgeblich ist die Entscheidung der laufenden Viertelstunde; aufeinanderfolgende
+ * Halte-Viertelstunden werden zusammengefasst.
+ */
+export function priceHoldUntilIso(bridge: PriceBridgeDecision | null | undefined, nowMs: number): string {
+	if (!bridge?.usable) return "";
+	const acts = bridge.slotActions;
+	if (acts && acts.length > 0) {
+		const idx = acts.findIndex((a) => Date.parse(a.startIso) <= nowMs && nowMs < Date.parse(a.endIso));
+		if (idx < 0 || acts[idx]!.action !== "hold") return "";
+		let end = idx;
+		while (end + 1 < acts.length && acts[end + 1]!.action === "hold" && acts[end + 1]!.startIso === acts[end]!.endIso) end++;
+		return acts[end]!.endIso;
+	}
+	// Älterer Plan ohne Viertelstunden-Entscheidung: ein Haltefenster.
+	if (bridge.holdStartIso && bridge.holdEndIso && nowMs >= Date.parse(bridge.holdStartIso) && nowMs < Date.parse(bridge.holdEndIso))
+		return bridge.holdEndIso;
+	return "";
 }

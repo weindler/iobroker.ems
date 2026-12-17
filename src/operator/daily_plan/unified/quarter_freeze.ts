@@ -87,8 +87,24 @@ export function freezeCurrentQuarterAllocations(args: {
 	const allocations = [...rest, ...keepFromPrev].sort(
 		(a, b) => Date.parse(a.slot.startIso) - Date.parse(b.slot.startIso),
 	);
+	// Halte-Entscheidung der Preisrechnung für das laufende Viertel ebenfalls einfrieren.
+	let batteryPriceBridge = next.batteryPriceBridge;
+	const nextActs = batteryPriceBridge?.usable ? batteryPriceBridge.slotActions : undefined;
+	if (batteryPriceBridge && nextActs && nextActs.length > 0) {
+		const prevBridge = previous.batteryPriceBridge;
+		const prevActs = prevBridge?.usable ? prevBridge.slotActions ?? [] : [];
+		const prevFor = (startIso: string) =>
+			prevBridge?.usable ? prevActs.find((a) => a.startIso === startIso)?.action : "normal";
+		const frozenActs = nextActs.map((a) => {
+			const t = Date.parse(a.startIso);
+			if (!(t >= q && t < q + QUARTER_MS)) return a;
+			const keep = prevFor(a.startIso);
+			return keep ? { ...a, action: keep } : a;
+		});
+		batteryPriceBridge = { ...batteryPriceBridge, slotActions: frozenActs };
+	}
 	return {
-		plan: { ...next, allocations },
+		plan: { ...next, allocations, batteryPriceBridge },
 		frozen: true,
 		reasonDe: "Laufendes Viertel: Batterie/Wallbox-Zuteilung bleibt wie zu Viertelbeginn geplant.",
 	};

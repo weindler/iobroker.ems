@@ -2506,10 +2506,19 @@ function slotIndicesForConsumer(
 	if (consumer.gridEligible) {
 		let bestSi: number | null = null;
 		let bestKey = Number.POSITIVE_INFINITY;
+		/*
+		 * Batterie-Netzladung nur im Ladefenster der Preisrechnung suchen. Sonst wählte die Liste bei
+		 * gleich teuren Viertelstunden die früheste außerhalb des Fensters, die Bewertung lehnte sie ab —
+		 * und es wurde gar nicht geladen.
+		 */
+		const bridge = consumer.kind === "battery_charge" && state.priceBridge?.usable ? state.priceBridge : null;
+		const winStart = bridge?.chargeStartIso ? Date.parse(bridge.chargeStartIso) : Number.NEGATIVE_INFINITY;
+		const winEnd = bridge?.chargeEndIso ? Date.parse(bridge.chargeEndIso) : Number.POSITIVE_INFINITY;
 		for (let si = 0; si < slots.length; si++) {
 			const slot = slots[si]!;
 			if (slot.startMs >= consumer.deadlineMs) continue;
 			if (!slot.gridAllowed || slot.importCt === null) continue;
+			if (bridge && (slot.startMs < winStart || Date.parse(slot.endIso) > winEnd)) continue;
 			if (consumer.slotAllowed && !consumer.slotAllowed(slot.startIso)) continue;
 			if (consumer.maxPowerW !== null && consumer.maxPowerW > 0) {
 				const already = allocatedInSlotKwh(allocations, consumer.consumerId, slot.startIso);

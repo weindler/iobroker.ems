@@ -92,4 +92,22 @@ function cell(kind, startIso, powerW) {
         });
         strict_1.default.equal(r.plan.allocations.length, 0);
     });
+    (0, node_test_1.it)("Halte-Entscheidung des laufenden Viertels bleibt wie zu Viertelbeginn", () => {
+        const act = (action) => ({
+            usable: true, targetSocPct: null, gridEnergyKwh: 0, chargeStartIso: null, chargeEndIso: null,
+            peakStartIso: null, holdStartIso: null, holdEndIso: null, reasonDe: "",
+            slotActions: [
+                { startIso: "2026-12-13T05:00:00.000Z", endIso: "2026-12-13T05:15:00.000Z", action },
+                { startIso: "2026-12-13T05:15:00.000Z", endIso: "2026-12-13T05:30:00.000Z", action },
+            ],
+        });
+        const prev = (0, fixtures_1.basePlan)({ allocations: [], batteryPriceBridge: act("hold") });
+        const next = (0, fixtures_1.basePlan)({ allocations: [], batteryPriceBridge: act("normal") });
+        const r = (0, quarter_freeze_1.freezeCurrentQuarterAllocations)({
+            previous: prev, previousCreatedAtMs: T("04:59:40"), next, nowMs: T("05:07:00"), vehicleConnected: true, unfreeze: false,
+        });
+        const acts = r.plan.batteryPriceBridge.slotActions;
+        strict_1.default.equal(acts[0].action, "hold", "laufendes Viertel bleibt halten");
+        strict_1.default.equal(acts[1].action, "normal", "nächstes Viertel aus dem neuen Plan");
+    });
 });

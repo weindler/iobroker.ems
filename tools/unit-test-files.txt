@@ -699,3 +699,5 @@ build/backup/admin_manage.test.js
 build/operator/vis/price_history.test.js
 build/learning/grid_balance_economics/run_cache.test.js
 build/statistics/report.test.js
+build/operator/daily_plan/unified/quarter_freeze.test.js
+build/operator/daily_plan/unified/battery_quarter_decision.test.js

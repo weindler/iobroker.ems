@@ -74,6 +74,7 @@ import {
 	type PlanActualSample,
 } from "./unified/materiality";
 import { freezeCurrentQuarterAllocations, quarterReplanDue } from "./unified/quarter_freeze";
+import { priceHoldUntilIso } from "./unified/battery_price_bridge";
 import { climateDemandDigest } from "../planning/climate_predictive";
 import type { UnifiedClimateUnitInput, UnifiedDayPlan, UnifiedDayPlannerInput } from "./unified/types";
 
@@ -1157,6 +1158,23 @@ export async function runDailyPlanTick(
 		};
 	}
 	if (!decision.shouldReplan) {
+		/*
+		 * Halten je Viertelstunde auch ohne Neuplanung nachführen: der Viertelstunden-Plan entsteht bis zu
+		 * 90 s vor Viertelbeginn, die Entscheidung des neuen Viertels muss ab Viertelbeginn gelten.
+		 */
+		try {
+			// Nur mit frischem Plan (Viertelstunden-Takt ⇒ höchstens ~15 Min alt); sonst läuft der Heartbeat aus.
+			if (lastUnifiedPlan?.batteryPriceBridge && lastReplanAtMs != null && now.getTime() - lastReplanAtMs < 30 * 60_000) {
+				await setStateIfChanged(
+					host,
+					BAT.runtime.priceHoldUntilIso,
+					priceHoldUntilIso(lastUnifiedPlan.batteryPriceBridge, now.getTime()),
+				);
+				await host.setStateAsync(BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
+			}
+		} catch (e) {
+			host.log?.warn?.(`price hold: ${String(e)}`);
+		}
 		try {
 			await publishOperationalAssessment(host, {
 				now,
@@ -1692,10 +1710,8 @@ export async function runDailyPlanTick(
 
 		const publishReasonDe = `${plan.reasonDe}${ihAcReasonSuffix}`.slice(0, 480);
 		const bridgeHold = lastUnifiedPlan?.batteryPriceBridge;
-		const holdUntil = bridgeHold?.usable && bridgeHold.holdStartIso && bridgeHold.holdEndIso &&
-			now.getTime() >= Date.parse(bridgeHold.holdStartIso) &&
-			now.getTime() < Date.parse(bridgeHold.holdEndIso)
-			? bridgeHold.holdEndIso : "";
+		// Halten folgt der Viertelstunden-Entscheidung der Preisrechnung (nicht einem einzigen Fenster).
+		const holdUntil = priceHoldUntilIso(bridgeHold, now.getTime());
 		await setStateIfChanged(host, BAT.runtime.priceHoldUntilIso, holdUntil);
 		await setOptionalNumberIfChanged(host, BAT.runtime.priceTargetSocPct,
 			bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);

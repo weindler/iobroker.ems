@@ -48,15 +48,26 @@ const base = {
         const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "charge", chargeW: 4200, reasonDe: "" }, base, cfg, s2.next, 1000 + direct_output_1.DIRECT_REWRITE_MIN_MS);
         strict_1.default.deepEqual(s3.writes, [{ kind: "operating_mode", value: 1 }]);
     });
-    (0, node_test_1.it)("Halten: Puffer = Ladestand, wird nach oben nachgezogen, nie nach unten", () => {
+    (0, node_test_1.it)("Halten: Puffer = Ladestand, wird nach oben nachgezogen und nie über dem Ladestand gelassen", () => {
         const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 68 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
         strict_1.default.deepEqual(s1.writes, [{ kind: "backup_buffer", value: 68 }]);
         // Ladestand steigt durch PV — Puffer wird nachgezogen.
         const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 72, backupBufferPct: 68 }, cfg, s1.next, 60_000);
         strict_1.default.deepEqual(s2.writes, [{ kind: "backup_buffer", value: 72 }]);
-        // Ladestand sinkt (z. B. Messrauschen) — Puffer bleibt oben.
+        // Ladestand liegt unter dem Puffer — Puffer auf den Ladestand senken, sonst lädt die Sonnen aus dem Netz nach.
         const s3 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 71, backupBufferPct: 72 }, cfg, s2.next, 120_000);
-        strict_1.default.deepEqual(s3.writes, []);
+        strict_1.default.deepEqual(s3.writes, [{ kind: "backup_buffer", value: 71 }]);
+    });
+    (0, node_test_1.it)("Fall 19.12.: Halte-Puffer 57 % bei Ladestand 55 % wird auf 55 % gesenkt (keine Netzladung durch den Puffer)", () => {
+        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 57 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s1.writes, [{ kind: "backup_buffer", value: 57 }]);
+        const s2 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 55, backupBufferPct: 57 }, cfg, s1.next, 60_000);
+        strict_1.default.deepEqual(s2.writes, [{ kind: "backup_buffer", value: 55 }]);
+        strict_1.default.equal(s2.next.holdBufferPct, 55);
+    });
+    (0, node_test_1.it)("Halte-Puffer wird abgerundet (55,6 % → 55 %), nie aufgerundet über den Ladestand", () => {
+        const s1 = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, socPct: 55.6 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);
+        strict_1.default.deepEqual(s1.writes, [{ kind: "backup_buffer", value: 55 }]);
     });
     (0, node_test_1.it)("Halten aus Handbetrieb: erst zurück auf Eigenverbrauch", () => {
         const s = (0, direct_output_1.planDirectOutputStep)({ mode: "hold", chargeW: 0, reasonDe: "" }, { ...base, modeValue: 1 }, cfg, direct_output_1.DIRECT_OUTPUT_INITIAL, 1000);

@@ -118,13 +118,21 @@ function planDirectOutputStep(desiredIn, actual, cfg, state, nowMs) {
         : desiredIn;
     // Halte-Puffer beim Eintritt festlegen, beim Verlassen vergessen.
     if (desired.mode === "hold") {
-        const socBuf = clampBuffer(actual.socPct ?? normalBuffer, normalBuffer);
+        // Abgerundet: Der Puffer darf nie über dem Ladestand liegen, sonst lädt die Sonnen bis dahin aus dem Netz.
+        const socBuf = clampBuffer(actual.socPct != null ? Math.floor(actual.socPct) : normalBuffer, normalBuffer);
         if (next.holdBufferPct == null || state.lastMode !== "hold") {
             next.holdBufferPct = socBuf;
         }
         else if (actual.socPct != null && socBuf > next.holdBufferPct) {
             // Puffer nachziehen: lädt PV die Batterie beim Halten weiter, wird auch die neue Energie gehalten.
-            // Nie nach unten — sonst würde das Halten wieder Entladung freigeben.
+            next.holdBufferPct = socBuf;
+        }
+        else if (actual.socPct != null && socBuf < next.holdBufferPct) {
+            /*
+             * Ladestand liegt unter dem Halte-Puffer (z. B. entladen, bevor der Puffer bestätigt war):
+             * Puffer auf den Ladestand senken. Das gibt keine Entladung frei (Puffer = Ladestand),
+             * verhindert aber, dass die Sonnen bis zum alten Puffer aus dem Netz nachlädt (Fall 19.12.: 57 % bei 55 %).
+             */
             next.holdBufferPct = socBuf;
         }
     }

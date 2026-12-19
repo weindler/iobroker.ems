@@ -9,6 +9,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 ## [Unreleased]
 
 ### Behoben
+- **Halte-Puffer nie über dem Ladestand:** Fiel der Ladestand während des Haltens unter den gesetzten Backup-Puffer (z. B. weil die Batterie entlud, bevor die Sonnen den Puffer bestätigt hatte), blieb der höhere Puffer stehen – die Sonnen hätte dann bis dahin aus dem Netz nachgeladen (Fall 19.12.: Puffer 57 % bei 55 %). Jetzt wird der Puffer in diesem Fall auf den Ladestand gesenkt; das gibt keine Entladung frei. Außerdem wird der Ladestand für den Puffer abgerundet statt gerundet.
+
+### Behoben
 - **Kein Hin und Her mehr zwischen „halten“ und „Eigenverbrauch“:** Lag die PV ungefähr beim Hausverbrauch, sprang die Batterie Viertelstunde für Viertelstunde zwischen Halten und Eigenverbrauch (Fall 19.12.); bei einer Wolke entlud sie dann zum günstigen Preis. Jetzt wird auch in PV-Viertelstunden gehalten, wenn die Rechnung dort nicht entladen will und die Batterie bis zur nächsten Entladephase nicht ohnehin voll wird (Winter: Puffer wird mit der PV nachgezogen). Wird sie voll (Sommer), bleibt es beim Eigenverbrauch.
 
 ### Behoben

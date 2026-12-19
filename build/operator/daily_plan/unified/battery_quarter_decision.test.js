@@ -219,6 +219,43 @@ const night = {
             strict_1.default.notEqual(actionAt(p.batteryPriceBridge, t), "hold", `kein Halten nachts ${t}`);
     });
 });
+(0, node_test_1.describe)("Fall 19.12.: PV ≈ Hausverbrauch — kein Hin und Her zwischen halten und normal", () => {
+    (0, node_test_1.it)("Winter: in PV-Viertelstunden wird weiter gehalten (Puffer nachziehen), solange die Batterie nicht voll wird", () => {
+        const sc = {
+            ...night,
+            nowIso: "2026-12-19T08:00:00.000Z",
+            endIso: "2026-12-20T23:00:00.000Z",
+            publishedUntilIso: "2026-12-20T23:00:00.000Z",
+            socPct: 57,
+            pvDayKwh: 3,
+            // heute flach 29–35 ct, morgen ab 15 Uhr 40–42 ct
+            price: (d, h) => (d === "2026-12-19" ? 29 + h * 0.25 : h >= 15 && h < 21 ? 42 : 34),
+        };
+        const b = plan(sc).batteryPriceBridge;
+        strict_1.default.ok(b.usable, b.reasonDe);
+        const today = b.slotActions.filter((a) => Date.parse(a.startIso) < Date.parse("2026-12-19T17:00:00.000Z"));
+        strict_1.default.ok(today.length > 20);
+        strict_1.default.ok(today.every((a) => a.action === "hold"), `heute durchgehend halten: ${today.filter((a) => a.action !== "hold").map((a) => a.startIso).join(", ")}`);
+        strict_1.default.equal(actionAt(b, "2026-12-20T17:00"), "normal", "entlädt in der teuren Phase");
+    });
+    (0, node_test_1.it)("Sommer: wird die Batterie mittags ohnehin voll, kein Halten in PV-Viertelstunden", () => {
+        const pr = { 0: 29, 1: 28, 2: 28, 3: 28, 4: 29, 5: 31, 6: 34, 7: 36, 8: 30, 9: 22, 10: 16, 11: 13, 12: 12, 13: 13, 14: 16, 15: 22, 16: 28, 17: 34, 18: 38, 19: 40, 20: 38, 21: 35, 22: 32, 23: 30 };
+        const sc = {
+            nowIso: "2027-06-15T04:00:00.000Z",
+            endIso: "2027-06-16T21:00:00.000Z",
+            publishedUntilIso: "2027-06-16T21:00:00.000Z",
+            socPct: 40,
+            pvDayKwh: 30,
+            rise: 5.5,
+            set: 21,
+            pvConfidencePct: 80,
+            price: (_d, h) => pr[h],
+        };
+        const b = plan(sc).batteryPriceBridge;
+        for (const t of ["2027-06-15T11:00", "2027-06-15T12:30", "2027-06-15T14:00"])
+            strict_1.default.notEqual(actionAt(b, t), "hold", `kein Halten mittags ${t}`);
+    });
+});
 (0, node_test_1.describe)("priceHoldUntilIso", () => {
     const mk = (acts) => ({
         usable: true,

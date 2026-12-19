@@ -9,6 +9,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 ## [Unreleased]
 
 ### Behoben
+- **Kein Hin und Her mehr zwischen „halten“ und „Eigenverbrauch“:** Lag die PV ungefähr beim Hausverbrauch, sprang die Batterie Viertelstunde für Viertelstunde zwischen Halten und Eigenverbrauch (Fall 19.12.); bei einer Wolke entlud sie dann zum günstigen Preis. Jetzt wird auch in PV-Viertelstunden gehalten, wenn die Rechnung dort nicht entladen will und die Batterie bis zur nächsten Entladephase nicht ohnehin voll wird (Winter: Puffer wird mit der PV nachgezogen). Wird sie voll (Sommer), bleibt es beim Eigenverbrauch.
+
+### Behoben
 - **Netzausgleich entlädt nicht mehr unter den Backup-Puffer:** Der Netzausgleich gibt der Sonnen einen eigenen Entladebefehl und hat dabei den Ladestand nicht geprüft – am 17.12. lief die Batterie abends bei 40 ct auf 8 %, obwohl der Puffer 10 % ist. Jetzt stoppt der Netzausgleich, sobald der Ladestand den im Admin eingestellten „Backup-Puffer im Normalbetrieb“ erreicht (bzw. den Hardware-Mindest-SOC, wenn der höher ist), und gibt den Entladebefehl mit 0 W frei. Ist der Ladestand unbekannt, entlädt er ebenfalls nicht.
 
 ### Behoben

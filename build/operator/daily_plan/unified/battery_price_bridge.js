@@ -212,9 +212,36 @@ function planBridgeCore(input, allowGrid) {
             gridKwh += g;
         }
     }
-    /** Viertelstunde halten: Rechnung entlädt nicht (oder höchstens die Hälfte dessen, was das Haus bräuchte). */
-    const holdSlot = (i) => flows[i].gridPart < exports.GRID_SLOT_MIN_KWH && flows[i].dS <= eps && houseNet[i] > eps && path[i] > 0 &&
-        flows[i].out < 0.5 * outMax[i];
+    /** Rechnung entlädt in dieser Viertelstunde (mindestens die Hälfte dessen, was das Haus bräuchte). */
+    const dischargeSlot = (i) => houseNet[i] > eps && flows[i].out >= 0.5 * outMax[i] && flows[i].out > eps;
+    /**
+     * Wird die Batterie ab Viertelstunde i vor der nächsten Entladephase ohnehin voll?
+     * Dann lohnt das Nachziehen des Puffers bei PV nicht (Sommer); sonst schon (Winter).
+     */
+    const fullBeforeNextDischarge = (i) => {
+        for (let j = i; j < nSlots; j++) {
+            if (path[j + 1] >= levels * 0.98)
+                return true;
+            if (dischargeSlot(j))
+                return false;
+        }
+        return false;
+    };
+    /**
+     * Viertelstunde halten: Die Rechnung will hier nicht entladen. Das gilt auch in PV-Viertelstunden
+     * (Halten sperrt nur das Entladen, PV lädt weiter, der Puffer wird nachgezogen) — außer die Batterie
+     * wird vor der nächsten Entladephase ohnehin voll. Sonst kippte es bei PV ≈ Hausverbrauch
+     * Viertelstunde für Viertelstunde zwischen halten und normal (Fall 19.12.).
+     */
+    const holdSlot = (i) => {
+        if (flows[i].gridPart >= exports.GRID_SLOT_MIN_KWH || path[i] <= 0)
+            return false;
+        if (dischargeSlot(i))
+            return false;
+        if (houseNet[i] <= eps || flows[i].dS > eps)
+            return !fullBeforeNextDischarge(i);
+        return true;
+    };
     const slotActions = plan.map((s, i) => ({
         startIso: s.startIso,
         endIso: s.endIso,

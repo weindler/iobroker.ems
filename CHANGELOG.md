@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Vorgezogene Volladung: Die Batterie soll eine Stunde vor Ende des günstigen Fensters voll sein. So hat das BMS Zeit, bei 99 % die Zellen auszugleichen, bevor es 100 % meldet — und das noch zum günstigen Preis.
+- Schonendes Netzladen genauer gerechnet: Die Drosselung zählt nach dem Ladestand in der Mitte jeder Viertelstunde, nicht am Anfang. Die geplante Ladezeit stimmt damit besser mit der Wirklichkeit überein (oben gedrosselte Viertelstunden).
+
 - Netzladung im Plan folgt je Viertelstunde der Rechnung, auch der Ladekurve „schonend“: Oben (ab 90 %) sind die Viertelstunden gedrosselt eingeplant, das Ladefenster stimmt damit mit der Wirklichkeit überein.
 - Vorgezogene Volladung: Auch der kleine Rest bis 100 % wird noch geladen (vorher hätte sie bei 98–99 % aufhören können und die Pflege-Volladung wäre nicht gezählt worden).
 

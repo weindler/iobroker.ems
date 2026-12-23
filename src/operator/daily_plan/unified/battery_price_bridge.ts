@@ -106,6 +106,8 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 
 /** Toleranz: so viel teurer als der Tiefstpreis darf eine Viertelstunde im günstigen Ladefenster sein. */
 export const CHEAP_TOPOFF_WINDOW_CT = 1.5;
+/** Zeit (Viertelstunden) für den Zellausgleich des BMS bei 99 %, bevor es 100 % meldet. */
+export const CHEAP_TOPOFF_BALANCE_SLOTS = 4;
 /** Ladefenster für die vorgezogene Volladung muss innerhalb dieser Zeit beginnen. */
 const CHEAP_TOPOFF_START_WITHIN_MS = 24 * 3_600_000;
 
@@ -166,8 +168,11 @@ export function cheapTopOffCheck(input: PriceBridgeInput): CheapTopOff | null {
 	if (later.length < 8) return null;
 	const laterMedianCt = median(later);
 	if (effectiveCt > laterMedianCt) return null;
+	// Das BMS steht vor 100 % oft eine Weile auf 99 % (Zellausgleich): voll sein soll sie eine Stunde
+	// vor Ende des günstigen Fensters, wenn das Fenster lang genug ist.
+	const fullByIndex = b - CHEAP_TOPOFF_BALANCE_SLOTS >= a + 3 ? b - CHEAP_TOPOFF_BALANCE_SLOTS : b;
 	return {
-		fullByIndex: b,
+		fullByIndex,
 		windowStartIndex: a,
 		priceCt: Math.round(windowAvg * 10) / 10,
 		effectiveCt: Math.round(effectiveCt * 10) / 10,
@@ -254,7 +259,9 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 		const gridPart = Math.max(0, inKwh - pvFree[i]!);
 		if (gridPart > eps && (!allowGrid || !s.gridAllowed || s.forecast)) return null;
 		// Im Handbetrieb gilt der Ladewert für die ganze Ladung (Netz + PV) — Ladekurve begrenzt.
-		if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k) + eps) return null;
+		// Maßgeblich ist der Ladestand in der Mitte der Viertelstunde (nicht am Anfang): sonst lädt eine
+		// Viertelstunde ab 88 % rechnerisch mit voller Leistung bis 98 %, die Sonnen drosselt aber ab 90 %.
+		if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k + dS / step / 2) + eps) return null;
 		const net = demand[i]! + inKwh - out;
 		const cost = (net > 0 ? net * s.importCt! : net * exportCt) + wearCt * out + marginCt * gridPart;
 		return { cost, flow: { dS, input: inKwh, out, gridPart } };

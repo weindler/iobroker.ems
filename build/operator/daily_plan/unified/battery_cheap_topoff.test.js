@@ -163,4 +163,13 @@ function fixture(o = {}) {
         const total = grid.reduce((n, a) => n + a.allocatedEnergyKwh, 0);
         strict_1.default.ok(Math.abs(total - plan.batteryPriceBridge.gridEnergyKwh) < 0.05, `${total} vs ${plan.batteryPriceBridge.gridEnergyKwh}`);
     });
+    (0, node_test_1.it)("BMS-Ausgleich: voll eine Stunde vor Ende des günstigen Fensters, oben gedrosselt", () => {
+        const d = (0, battery_price_bridge_1.planBatteryPriceBridge)(fixture());
+        strict_1.default.ok(d.topOffFull);
+        // günstiges Fenster endet 07:00 Uhr (06:00Z) → spätestens 06:00 Uhr (05:00Z) voll
+        strict_1.default.ok(Date.parse(d.chargeEndIso) <= Date.parse("2026-12-24T05:00:00Z"), `Ende ${d.chargeEndIso}`);
+        const g = d.slotActions.filter(a => a.gridKwh !== undefined);
+        const tail = g.slice(-2).map(a => a.gridKwh);
+        strict_1.default.ok(tail.every(v => v < 0.6), `letzte Viertelstunden gedrosselt: ${tail.join(", ")}`);
+    });
 });

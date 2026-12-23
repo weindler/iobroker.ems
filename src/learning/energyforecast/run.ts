@@ -22,6 +22,12 @@ import {
 } from "./bias_model";
 import { fullDaysAhead, localDay, parseEnergyforecastResponse, redactToken, slotAt, type EfSlot } from "./parse";
 import type { Price15MinSlot } from "../price_forecast/tibber_parse";
+import {
+	chooseForecastSource,
+	getAkkudoktorPrice15MinSlots,
+	priceForecastSourceFromConfig,
+	type PriceForecastSource,
+} from "../akkudoktor/run";
 
 /** Erfolgreicher Abruf: alle 6 h (die Quelle aktualisiert zweimal täglich, Free-Tarif: 50 Abrufe/Tag). */
 export const EF_FETCH_INTERVAL_MS = 6 * 3_600_000 - 10 * 60_000;
@@ -64,6 +70,14 @@ let memoryFrozen: ReadonlyMap<number, number> = new Map();
 let memoryBias: DayHourBias[] = [];
 let tibberActual = new Map<number, number>();
 let tibberDirty = false;
+/** Fehler Vorlauf 1 Tag (ct/kWh) aus dem Vergleich — für die automatische Wahl der Prognosequelle. */
+let memoryEfMaeCt: number | null = null;
+let memorySource: PriceForecastSource = "auto";
+
+/** Echte Tibber-Preise je Viertelstunde (letzte 36 h) — auch für den Akkudoktor-Aufschlag. */
+export function getTibberActualPrices(): ReadonlyMap<number, number> {
+	return tibberActual;
+}
 
 /** Echte (Tibber-)Preise der Planung melden: damit der Vergleich nicht auf den nächsten Energyforecast-Abruf wartet. */
 export function recordTibberPrices(prices: Iterable<[number, number]>, nowMs = Date.now()): void {
@@ -101,6 +115,24 @@ export function getEnergyforecastFrozenForecast(): ReadonlyMap<number, number> {
  * kein Token da ist oder noch nichts abgerufen wurde. Prognose-Slots tragen `origin: "forecast"`.
  */
 export function getEnergyforecastPrice15MinSlots(fromMs: number): Price15MinSlot[] {
+	const ef = energyforecastSlotsOnly(fromMs);
+	const akk = getAkkudoktorPrice15MinSlots(fromMs);
+	const pick = chooseForecastSource({
+		source: memorySource,
+		efMaeCt: memoryEfMaeCt,
+		efAvailable: ef.some((s) => s.origin === "forecast"),
+		akkAvailable: akk.length > 0,
+	});
+	if (pick !== "akkudoktor") return ef;
+	// Veröffentlichte Preise bleiben; Prognose-Stunden kommen von Akkudoktor.
+	const published = ef.filter((s) => s.origin !== "forecast");
+	const taken = new Set(published.map((s) => s.slotStartMs));
+	const lastPublished = published.length ? Math.max(...published.map((s) => s.slotStartMs)) : -Infinity;
+	const out = [...published, ...akk.filter((s) => !taken.has(s.slotStartMs) && s.slotStartMs > lastPublished)];
+	return out.sort((a, b) => a.slotStartMs - b.slotStartMs);
+}
+
+function energyforecastSlotsOnly(fromMs: number): Price15MinSlot[] {
 	const out: Price15MinSlot[] = [];
 	for (const s of memorySlots) {
 		if (s.startMs < fromMs) continue;
@@ -125,6 +157,7 @@ export async function runEnergyforecast(
 	fetchFn?: Parameters<typeof fetchEnergyforecast>[1],
 ): Promise<void> {
 	const cfg = energyforecastConfigFromAdapter(host.config);
+	memorySource = priceForecastSourceFromConfig(host.config);
 	if (!cfg.enabled) {
 		memorySlots = [];
 		await setState(host, "status", "disabled");
@@ -205,6 +238,7 @@ export async function runEnergyforecast(
 		memoryBias = mergeBiasHistory(await readBiasHistory(dir), dayHourBiases(file.snapshots, file.actual), nowMs);
 		await writeBiasHistory(dir, memoryBias);
 		const result = compareSnapshots(file.snapshots, file.actual);
+		memoryEfMaeCt = result.perLead.find((l) => l.leadDays === 1)?.maeCt ?? null;
 		await setState(
 			host,
 			"compare_json",
@@ -230,4 +264,6 @@ export function resetEnergyforecastRunState(): void {
 	memoryBias = [];
 	tibberActual = new Map();
 	tibberDirty = false;
+	memoryEfMaeCt = null;
+	memorySource = "auto";
 }

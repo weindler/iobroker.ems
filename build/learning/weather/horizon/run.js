@@ -89,7 +89,7 @@ async function resolveAndUpdateBias(host, todayKey, day1RawMin, day1RawMax, live
         await setNumOrClear(host, "learning.weather.horizon.min_bias_c", minBias);
         await setNumOrClear(host, "learning.weather.horizon.max_bias_c", maxBias);
         await host.setStateAsync("learning.weather.horizon.bias_source", { val: biasSource, ack: true });
-        host.log.info(`Weather-Horizon bias updated from ${freezeDate}: min=${minBias ?? "n/a"} max=${maxBias ?? "n/a"}`);
+        host.log.debug?.(`Weather-Horizon bias updated from ${freezeDate}: min=${minBias ?? "n/a"} max=${maxBias ?? "n/a"}`);
     }
     // Live-Ist Min/Max für heute fortgeschrieben (für morgen Lernen)
     if (liveOutdoorC !== null && Number.isFinite(liveOutdoorC)) {

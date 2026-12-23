@@ -107,7 +107,7 @@ async function resolveAndUpdateBias(
 		await setNumOrClear(host, "learning.weather.horizon.min_bias_c", minBias);
 		await setNumOrClear(host, "learning.weather.horizon.max_bias_c", maxBias);
 		await host.setStateAsync("learning.weather.horizon.bias_source", { val: biasSource, ack: true });
-		host.log.info(
+		host.log.debug?.(
 			`Weather-Horizon bias updated from ${freezeDate}: min=${minBias ?? "n/a"} max=${maxBias ?? "n/a"}`,
 		);
 	}

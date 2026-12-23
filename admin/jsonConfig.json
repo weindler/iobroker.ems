@@ -11670,6 +11670,22 @@
 					"lg": 12,
 					"xl": 12
 				},
+				"price_forecast_source": {
+					"type": "select",
+					"label": "Preisprognose für die Planung",
+					"help": "Für Stunden, deren Börsenpreis noch nicht veröffentlicht ist. Automatisch: die Quelle mit dem kleineren Fehler der letzten 14 Tage (Akkudoktor braucht kein Konto; der Tibber-Aufschlag wird aus deinen echten Preisen gelernt).",
+					"options": [
+						{ "label": "Automatisch (genauere Quelle)", "value": "auto" },
+						{ "label": "Energyforecast", "value": "energyforecast" },
+						{ "label": "Akkudoktor", "value": "akkudoktor" }
+					],
+					"default": "auto",
+					"xs": 12,
+					"sm": 12,
+					"md": 12,
+					"lg": 12,
+					"xl": 12
+				},
 				"energyforecast_enabled": {
 					"type": "checkbox",
 					"label": "Energyforecast-Abruf aktiv",

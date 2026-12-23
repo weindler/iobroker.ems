@@ -701,3 +701,4 @@ build/learning/grid_balance_economics/run_cache.test.js
 build/statistics/report.test.js
 build/operator/daily_plan/unified/quarter_freeze.test.js
 build/operator/daily_plan/unified/battery_quarter_decision.test.js
+build/learning/akkudoktor/akkudoktor.test.js

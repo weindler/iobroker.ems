@@ -147,7 +147,7 @@ async function runBatteryRuntimeLearning(host) {
                 if (fromEnergy.length > pvPowerPoints.length) {
                     pvPowerPoints = fromEnergy;
                     pvOrigin = "day_energy";
-                    host.log.info(`Battery-Runtime-Learning: PV-AC-Historie dünn (${pvDirect.length}) — Leistung aus Energiezähler ${(0, config_1.sourceLabelFromStateId)(energyId)} (${fromEnergy.length} Punkte).`);
+                    host.log.debug?.(`Battery-Runtime-Learning: PV-AC-Historie dünn (${pvDirect.length}) — Leistung aus Energiezähler ${(0, config_1.sourceLabelFromStateId)(energyId)} (${fromEnergy.length} Punkte).`);
                 }
             }
         }
@@ -185,7 +185,7 @@ async function runBatteryRuntimeLearning(host) {
             housePoints: housePowerPoints.length,
             pvOrigin,
         });
-        host.log.info(`Battery-Runtime-Learning: status=${result.status} method=${result.nightBridgeMethod} validNights=${result.nightBridgeValidNights} nights=${result.avgNightDischargePct ?? "n/a"}% kwh=${result.avgNightDischargeKwh ?? "n/a"} medianKwh=${result.medianNightDischargeKwh ?? "n/a"} estimator=${result.nightEstimator} bridgeH=${result.avgNightBridgeHours ?? "n/a"} samples=${result.sampleDays} pvPts=${pvPowerPoints.length} housePts=${housePowerPoints.length} pvOrigin=${pvOrigin} pvSrc=${(0, config_1.sourceLabelFromStateId)(sources.pvAcPowerStateId)} houseSrc=${(0, config_1.sourceLabelFromStateId)(sources.consumptionStateId)}`);
+        host.log.debug?.(`Battery-Runtime-Learning: status=${result.status} method=${result.nightBridgeMethod} validNights=${result.nightBridgeValidNights} nights=${result.avgNightDischargePct ?? "n/a"}% kwh=${result.avgNightDischargeKwh ?? "n/a"} medianKwh=${result.medianNightDischargeKwh ?? "n/a"} estimator=${result.nightEstimator} bridgeH=${result.avgNightBridgeHours ?? "n/a"} samples=${result.sampleDays} pvPts=${pvPowerPoints.length} housePts=${housePowerPoints.length} pvOrigin=${pvOrigin} pvSrc=${(0, config_1.sourceLabelFromStateId)(sources.pvAcPowerStateId)} houseSrc=${(0, config_1.sourceLabelFromStateId)(sources.consumptionStateId)}`);
         host.log.debug?.(`Battery-Runtime-Learning detail: full_src=${result.fullChargeSource ?? "—"} sec_since_full=${result.secondsSinceFullCharge ?? "—"} days_since_full=${result.daysSinceFull ?? "—"} soc=${(0, config_1.sourceLabelFromStateId)(sources.socStateId)} power=${(0, config_1.sourceLabelFromStateId)(sources.powerStateId)} invert=${result.powerInvertApplied === null ? "—" : result.powerInvertApplied ? "on" : "off"}${result.powerInvertAuto ? "(auto)" : ""}`);
         if (result.nightBridgeMethod !== "pv_house" &&
             (!sources.pvAcPowerStateId || !sources.consumptionStateId)) {

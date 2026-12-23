@@ -911,7 +911,11 @@ async function controlTickInner(host: Host): Promise<void> {
 	) {
 		gridBalancePausedByFsm = false;
 	}
-	if (step.log) host.log[step.log.level](step.log.msg);
+	// Der alte Ablauf läuft im direkten Steuerweg / Trockenlauf nur simuliert mit: Info nur ins Debug-Log.
+	if (step.log) {
+		const level = ctx.simulateFeedback && step.log.level === "info" ? "debug" : step.log.level;
+		host.log[level](step.log.msg);
+	}
 
 	// Apply FSM writes through the single central write function.
 	// Sicherheits-/Restore-Writes (stop_charge…restore_grid_balance) müssen auch bei

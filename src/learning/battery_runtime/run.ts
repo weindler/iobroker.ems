@@ -266,7 +266,7 @@ export async function runBatteryRuntimeLearning(host: BatteryRuntimeRunHost): Pr
 				if (fromEnergy.length > pvPowerPoints.length) {
 					pvPowerPoints = fromEnergy;
 					pvOrigin = "day_energy";
-					host.log.info(
+					host.log.debug?.(
 						`Battery-Runtime-Learning: PV-AC-Historie dünn (${pvDirect.length}) — Leistung aus Energiezähler ${sourceLabelFromStateId(energyId)} (${fromEnergy.length} Punkte).`,
 					);
 				}
@@ -323,7 +323,7 @@ export async function runBatteryRuntimeLearning(host: BatteryRuntimeRunHost): Pr
 			pvOrigin,
 		});
 
-		host.log.info(
+		host.log.debug?.(
 			`Battery-Runtime-Learning: status=${result.status} method=${result.nightBridgeMethod} validNights=${result.nightBridgeValidNights} nights=${result.avgNightDischargePct ?? "n/a"}% kwh=${result.avgNightDischargeKwh ?? "n/a"} medianKwh=${result.medianNightDischargeKwh ?? "n/a"} estimator=${result.nightEstimator} bridgeH=${result.avgNightBridgeHours ?? "n/a"} samples=${result.sampleDays} pvPts=${pvPowerPoints.length} housePts=${housePowerPoints.length} pvOrigin=${pvOrigin} pvSrc=${sourceLabelFromStateId(sources.pvAcPowerStateId)} houseSrc=${sourceLabelFromStateId(sources.consumptionStateId)}`,
 		);
 		host.log.debug?.(

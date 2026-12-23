@@ -185,7 +185,7 @@ async function resolveAcMeasuredPowerForStats(host, unit, table, acConfirmedOn) 
 async function stopUnit(host, unit, table, live, up) {
     const profile = (0, registry_1.getAcProfile)(unit.profileId);
     const steps = profile.coolingStopSequence?.() ?? [{ kind: "switch_off" }];
-    host.log.info(`ac unit ${unit.index}: stop sequence starting (${live ? "live" : "dryrun"})`);
+    host.log[live ? "info" : "debug"](`ac unit ${unit.index}: stop sequence starting (${live ? "live" : "dryrun"})`);
     await (0, sequences_1.executeAcWriteSteps)(host, unit.index, table, steps, live, host.log);
     up.lastStopAtMs = Date.now();
     if (!live) {
@@ -332,7 +332,7 @@ async function tickCleaning(host, unit, table, live, up, nowMs, cleaningStateRaw
             host.log.info(`ac unit ${unit.index}: cleaning started (live)`);
         }
         else {
-            host.log.info(`ac unit ${unit.index}: cleaning started (dryrun)`);
+            host.log.debug(`ac unit ${unit.index}: cleaning started (dryrun)`);
         }
         up.cleaningActive = true;
         up.cleaningStartedAtMs = nowMs;

@@ -22,5 +22,6 @@ async function ensureEnergyforecastStates(host) {
         num("learning.energyforecast.days_ahead", "Energyforecast volle Tage nach heute", "d"),
         num("learning.energyforecast.price_now", "Energyforecast Gesamtpreis aktuelle Viertelstunde", "ct/kWh"),
         str("learning.energyforecast.compare_json", "Energyforecast Prognose gegen echte Preise (JSON)"),
+        str("learning.energyforecast.akkudoktor_status_de", "Akkudoktor-Preisprognose: Stand, Aufschlag, Fehler, genutzte Quelle"),
     ]);
 }

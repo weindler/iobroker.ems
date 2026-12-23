@@ -298,7 +298,7 @@ async function stopUnit(
 ): Promise<void> {
 	const profile = getAcProfile(unit.profileId);
 	const steps = profile.coolingStopSequence?.() ?? [{ kind: "switch_off" as const }];
-	host.log.info(`ac unit ${unit.index}: stop sequence starting (${live ? "live" : "dryrun"})`);
+	host.log[live ? "info" : "debug"](`ac unit ${unit.index}: stop sequence starting (${live ? "live" : "dryrun"})`);
 	await executeAcWriteSteps(host, unit.index, table, steps, live, host.log);
 	up.lastStopAtMs = Date.now();
 	if (!live) {
@@ -510,7 +510,7 @@ async function tickCleaning(
 			}
 			host.log.info(`ac unit ${unit.index}: cleaning started (live)`);
 		} else {
-			host.log.info(`ac unit ${unit.index}: cleaning started (dryrun)`);
+			host.log.debug(`ac unit ${unit.index}: cleaning started (dryrun)`);
 		}
 		up.cleaningActive = true;
 		up.cleaningStartedAtMs = nowMs;

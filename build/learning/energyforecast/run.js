@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.EF_RETRY_429_MS = exports.EF_RETRY_MS = exports.EF_FETCH_INTERVAL_MS = void 0;
 exports.energyforecastConfigFromAdapter = energyforecastConfigFromAdapter;
 exports.fetchDue = fetchDue;
+exports.getTibberActualPrices = getTibberActualPrices;
 exports.recordTibberPrices = recordTibberPrices;
 exports.frozenForecastFromSnapshots = frozenForecastFromSnapshots;
 exports.getEnergyforecastFrozenForecast = getEnergyforecastFrozenForecast;
@@ -14,6 +15,7 @@ const compare_1 = require("./compare");
 const persist_1 = require("./persist");
 const bias_model_1 = require("./bias_model");
 const parse_1 = require("./parse");
+const run_1 = require("../akkudoktor/run");
 /** Erfolgreicher Abruf: alle 6 h (die Quelle aktualisiert zweimal täglich, Free-Tarif: 50 Abrufe/Tag). */
 exports.EF_FETCH_INTERVAL_MS = 6 * 3_600_000 - 10 * 60_000;
 /** Nach Fehlern frühestens nach 55 Minuten wieder; bei Tageslimit (429) 6 Stunden. */
@@ -44,6 +46,13 @@ let memoryFrozen = new Map();
 let memoryBias = [];
 let tibberActual = new Map();
 let tibberDirty = false;
+/** Fehler Vorlauf 1 Tag (ct/kWh) aus dem Vergleich — für die automatische Wahl der Prognosequelle. */
+let memoryEfMaeCt = null;
+let memorySource = "auto";
+/** Echte Tibber-Preise je Viertelstunde (letzte 36 h) — auch für den Akkudoktor-Aufschlag. */
+function getTibberActualPrices() {
+    return tibberActual;
+}
 /** Echte (Tibber-)Preise der Planung melden: damit der Vergleich nicht auf den nächsten Energyforecast-Abruf wartet. */
 function recordTibberPrices(prices, nowMs = Date.now()) {
     for (const [start, ct] of prices) {
@@ -79,6 +88,24 @@ function getEnergyforecastFrozenForecast() {
  * kein Token da ist oder noch nichts abgerufen wurde. Prognose-Slots tragen `origin: "forecast"`.
  */
 function getEnergyforecastPrice15MinSlots(fromMs) {
+    const ef = energyforecastSlotsOnly(fromMs);
+    const akk = (0, run_1.getAkkudoktorPrice15MinSlots)(fromMs);
+    const pick = (0, run_1.chooseForecastSource)({
+        source: memorySource,
+        efMaeCt: memoryEfMaeCt,
+        efAvailable: ef.some((s) => s.origin === "forecast"),
+        akkAvailable: akk.length > 0,
+    });
+    if (pick !== "akkudoktor")
+        return ef;
+    // Veröffentlichte Preise bleiben; Prognose-Stunden kommen von Akkudoktor.
+    const published = ef.filter((s) => s.origin !== "forecast");
+    const taken = new Set(published.map((s) => s.slotStartMs));
+    const lastPublished = published.length ? Math.max(...published.map((s) => s.slotStartMs)) : -Infinity;
+    const out = [...published, ...akk.filter((s) => !taken.has(s.slotStartMs) && s.slotStartMs > lastPublished)];
+    return out.sort((a, b) => a.slotStartMs - b.slotStartMs);
+}
+function energyforecastSlotsOnly(fromMs) {
     const out = [];
     for (const s of memorySlots) {
         if (s.startMs < fromMs)
@@ -101,6 +128,7 @@ function getEnergyforecastPrice15MinSlots(fromMs) {
 }
 async function runEnergyforecast(host, nowMs = Date.now(), fetchFn) {
     const cfg = energyforecastConfigFromAdapter(host.config);
+    memorySource = (0, run_1.priceForecastSourceFromConfig)(host.config);
     if (!cfg.enabled) {
         memorySlots = [];
         await setState(host, "status", "disabled");
@@ -185,6 +213,7 @@ async function runEnergyforecast(host, nowMs = Date.now(), fetchFn) {
         memoryBias = (0, bias_model_1.mergeBiasHistory)(await (0, persist_1.readBiasHistory)(dir), (0, bias_model_1.dayHourBiases)(file.snapshots, file.actual), nowMs);
         await (0, persist_1.writeBiasHistory)(dir, memoryBias);
         const result = (0, compare_1.compareSnapshots)(file.snapshots, file.actual);
+        memoryEfMaeCt = result.perLead.find((l) => l.leadDays === 1)?.maeCt ?? null;
         await setState(host, "compare_json", JSON.stringify({
             updatedIso: new Date(nowMs).toISOString(),
             snapshots: file.snapshots.length,
@@ -205,4 +234,6 @@ function resetEnergyforecastRunState() {
     memoryBias = [];
     tibberActual = new Map();
     tibberDirty = false;
+    memoryEfMaeCt = null;
+    memorySource = "auto";
 }

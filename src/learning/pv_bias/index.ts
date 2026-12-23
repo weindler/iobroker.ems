@@ -5,7 +5,8 @@ import { pvBiasConfigFromAdapter } from "./config";
 import { ensurePriceLearningStates, runPriceLearning } from "../price_learning";
 import { ensurePriceForecastLearningStates, runPriceForecastLearning } from "../price_forecast";
 import { ensureEnergyforecastStates } from "../energyforecast/ensure_states";
-import { runEnergyforecast, type EnergyforecastHost } from "../energyforecast/run";
+import { getTibberActualPrices, runEnergyforecast, type EnergyforecastHost } from "../energyforecast/run";
+import { runAkkudoktor, type AkkudoktorHost } from "../akkudoktor/run";
 import { ensurePriceOutlookStates, runPriceOutlook, type PriceOutlookHost } from "../price_outlook";
 import { ensureHouseLoadLearningStates, runHouseLoadLearning } from "../house_load";
 import { ensureThermalRuntimeLearningStates, runThermalRuntimeLearning } from "../thermal_runtime";
@@ -209,6 +210,11 @@ async function runLearningTick(
 			await runEnergyforecast(host as unknown as EnergyforecastHost);
 		} catch (e) {
 			host.log.warn(`Energyforecast: ${e instanceof Error ? e.message : String(e)}`);
+		}
+		try {
+			await runAkkudoktor(host as unknown as AkkudoktorHost, getTibberActualPrices());
+		} catch (e) {
+			host.log.warn(`Akkudoktor-Preisprognose: ${e instanceof Error ? e.message : String(e)}`);
 		}
 		// Rollup-Backfill vor House-Load/Battery — sonst fällt der erste Lauf auf history.0 zurück.
 		mark("energyforecast");

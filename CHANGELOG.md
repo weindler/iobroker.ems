@@ -8,6 +8,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+### Neu
+- **Akkudoktor-Strompreisprognose als zweite Quelle:** Für Stunden, deren Börsenpreis noch nicht veröffentlicht ist, kann die Planung jetzt die Prognose von tools.akkudoktor.net nutzen (frei, ohne Konto). Der persönliche Tibber-Aufschlag wird aus den echten Tibber-Preisen gelernt (Endpreis = Börse × 1,19 + Aufschlag). Neue Einstellung „Preisprognose für die Planung“ (Admin → Energyforecast-Bereich): Automatisch (Standard, nimmt die Quelle mit dem kleineren Fehler der letzten 14 Tage), Energyforecast oder Akkudoktor. Stand und genutzte Quelle: `learning.energyforecast.akkudoktor_status_de`.
+- Akkudoktor liefert 4 Tage stündlich; die Genauigkeit wird aus dem öffentlichen Archiv von Akkudoktor berechnet (Vorlauf 1 Tag, brutto).
+
+### Geändert
+- **Log aufgeräumt:** Meldungen des alten, nur simuliert mitlaufenden Batterie-Ablaufs („battery stop“, „safe restore completed“, „charge sequence started (dryrun)“), Lern-Meldungen (Weather-Horizon, Battery-Runtime-Learning) und Klima-Trockenlauf-Meldungen stehen nur noch im Debug-Log. Im normalen Log bleiben echte Schreibbefehle, Ereignisse, Warnungen und Fehler.
+
 ### Behoben
 - **Halte-Puffer nie über dem Ladestand:** Fiel der Ladestand während des Haltens unter den gesetzten Backup-Puffer (z. B. weil die Batterie entlud, bevor die Sonnen den Puffer bestätigt hatte), blieb der höhere Puffer stehen – die Sonnen hätte dann bis dahin aus dem Netz nachgeladen (Fall 19.12.: Puffer 57 % bei 55 %). Jetzt wird der Puffer in diesem Fall auf den Ladestand gesenkt; das gibt keine Entladung frei. Außerdem wird der Ladestand für den Puffer abgerundet statt gerundet.
 

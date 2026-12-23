@@ -17,6 +17,7 @@ const price_learning_1 = require("../price_learning");
 const price_forecast_1 = require("../price_forecast");
 const ensure_states_2 = require("../energyforecast/ensure_states");
 const run_2 = require("../energyforecast/run");
+const run_3 = require("../akkudoktor/run");
 const price_outlook_1 = require("../price_outlook");
 const house_load_1 = require("../house_load");
 const thermal_runtime_1 = require("../thermal_runtime");
@@ -189,6 +190,12 @@ async function runLearningTick(host, trigger = "interval") {
         }
         catch (e) {
             host.log.warn(`Energyforecast: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        try {
+            await (0, run_3.runAkkudoktor)(host, (0, run_2.getTibberActualPrices)());
+        }
+        catch (e) {
+            host.log.warn(`Akkudoktor-Preisprognose: ${e instanceof Error ? e.message : String(e)}`);
         }
         // Rollup-Backfill vor House-Load/Battery — sonst fällt der erste Lauf auf history.0 zurück.
         mark("energyforecast");

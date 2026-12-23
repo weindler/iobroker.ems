@@ -112,6 +112,17 @@ function emptyVisPriceTimeline(now, timezone = exports.VIS_PRICE_TIMEZONE) {
         slots: [],
     };
 }
+function avgField(bucket, key) {
+    const vals = bucket.map((b) => b[key]).filter((v) => typeof v === "number");
+    return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+}
+function akkFields(a, r2) {
+    return {
+        akkCt: r2(a.ct),
+        ...(a.lo === null ? {} : { akkLo: r2(a.lo) }),
+        ...(a.hi === null ? {} : { akkHi: r2(a.hi) }),
+    };
+}
 /** Compact VIS payload from already-published prices + allocations. */
 function buildVisPriceTimeline(input) {
     const timezone = input.timezone?.trim() || exports.VIS_PRICE_TIMEZONE;
@@ -122,6 +133,10 @@ function buildVisPriceTimeline(input) {
     const quarterAheadMs = exports.VIS_PRICE_QUARTER_AHEAD_HOURS * 3600_000;
     const forecastStarts = input.forecastStartsMs ?? new Set();
     const frozen = input.frozenForecastCt ?? new Map();
+    const frozenAkk = input.frozenAkkCt ?? new Map();
+    const efFc = input.efForecastCt ?? new Map();
+    const akkFc = input.akkForecast ?? new Map();
+    const r2 = (v) => Math.round(v * 100) / 100;
     const priced = [];
     for (const raw of input.gridSlots) {
         const startIso = typeof raw.startIso === "string" ? raw.startIso : "";
@@ -181,6 +196,11 @@ function buildVisPriceTimeline(input) {
             ...(!forecastStarts.has(s.startMs) && s.priceCt !== null && frozen.has(s.startMs)
                 ? { forecastCt: Math.round(frozen.get(s.startMs) * 100) / 100 }
                 : {}),
+            ...(!forecastStarts.has(s.startMs) && s.priceCt !== null && frozenAkk.has(s.startMs)
+                ? { forecastAkkCt: r2(frozenAkk.get(s.startMs)) }
+                : {}),
+            ...(forecastStarts.has(s.startMs) && efFc.has(s.startMs) ? { efCt: r2(efFc.get(s.startMs)) } : {}),
+            ...(forecastStarts.has(s.startMs) && akkFc.has(s.startMs) ? akkFields(akkFc.get(s.startMs), r2) : {}),
         });
     }
     // Weit in der Zukunft: Stundenmittel statt Viertelstunden, damit der Datenpunkt klein bleibt.
@@ -191,8 +211,13 @@ function buildVisPriceTimeline(input) {
         if (!bucket.length)
             return;
         const priceSlots = bucket.filter((b) => b.priceCt !== null);
-        const fcSlots = bucket.filter((b) => typeof b.forecastCt === "number");
-        const fcAvg = fcSlots.length ? Math.round((fcSlots.reduce((sum, b) => sum + b.forecastCt, 0) / fcSlots.length) * 100) / 100 : null;
+        const fcAvg = avgField(bucket, "forecastCt");
+        const extra = {};
+        for (const k of ["forecastAkkCt", "efCt", "akkCt", "akkLo", "akkHi"]) {
+            const v = avgField(bucket, k);
+            if (v !== null)
+                extra[k] = v;
+        }
         const avg = priceSlots.length ? priceSlots.reduce((sum, b) => sum + b.priceCt, 0) / priceSlots.length : null;
         compact.push({
             startIso: bucket[0].startIso,
@@ -204,6 +229,7 @@ function buildVisPriceTimeline(input) {
             actions: [],
             ...(bucket.every((b) => b.forecast) ? { forecast: true } : {}),
             ...(fcAvg === null ? {} : { forecastCt: fcAvg }),
+            ...extra,
         });
         bucket = [];
     };
@@ -231,6 +257,7 @@ function buildVisPriceTimeline(input) {
         dayMax: pickExtreme(dayPriced, "max"),
         windowStartIso: new Date(windowStartMs).toISOString(),
         windowEndIso: new Date(windowEndMs).toISOString(),
+        forecastSource: input.forecastSource ?? null,
         slots: compact,
     };
 }

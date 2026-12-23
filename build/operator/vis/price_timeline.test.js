@@ -222,4 +222,53 @@ function alloc(contributionId, startIso, allocatedPowerW, extra = {}) {
         strict_1.default.ok(nearPublished.every((s) => s.forecast === undefined));
         strict_1.default.ok(board.slots.length < 300, "deutlich weniger als 480 Viertelstunden");
     });
+    (0, node_test_1.it)("Vergleich: beide Prognosen + Band in der Zukunft, beide früheren Prognosen im Rückblick", () => {
+        const nowMs = NOW.getTime();
+        const grid = hoursAround(NOW, 3, 60, () => 30);
+        const fcFrom = nowMs + 12 * 3600_000;
+        const forecastStarts = new Set();
+        const ef = new Map();
+        const akk = new Map();
+        const frozenEf = new Map();
+        const frozenAkk = new Map();
+        for (const g of grid) {
+            const ms = Date.parse(g.startIso);
+            if (ms >= fcFrom) {
+                forecastStarts.add(ms);
+                ef.set(ms, 26.123);
+                akk.set(ms, { ct: 19.4, lo: 17, hi: 23.456 });
+            }
+            else if (ms < nowMs) {
+                frozenEf.set(ms, 28);
+                frozenAkk.set(ms, 29.5);
+            }
+        }
+        const board = (0, price_timeline_1.buildVisPriceTimeline)({
+            now: NOW,
+            currentPriceCt: 30,
+            gbMinPriceCt: null,
+            gbPriceAllowed: null,
+            gridSlots: grid,
+            forecastStartsMs: forecastStarts,
+            frozenForecastCt: frozenEf,
+            frozenAkkCt: frozenAkk,
+            efForecastCt: ef,
+            akkForecast: akk,
+            forecastSource: "akkudoktor",
+            batteryAlloc: [],
+            wallboxAlloc: [],
+            immersionAlloc: [],
+            climateAlloc: [],
+        });
+        strict_1.default.equal(board.forecastSource, "akkudoktor");
+        const fut = board.slots.filter((s) => s.forecast);
+        strict_1.default.ok(fut.length > 0);
+        strict_1.default.ok(fut.every((s) => s.efCt === 26.12 && s.akkCt === 19.4 && s.akkLo === 17 && s.akkHi === 23.46));
+        const past = board.slots.filter((s) => Date.parse(s.endIso) <= nowMs);
+        strict_1.default.ok(past.length > 0 && past.every((s) => s.forecastCt === 28 && s.forecastAkkCt === 29.5));
+        const published = board.slots.filter((s) => !s.forecast);
+        strict_1.default.ok(published.every((s) => s.efCt === undefined && s.akkCt === undefined), "keine Prognoselinien über echten Preisen");
+        const far = board.slots.filter((s) => Date.parse(s.startIso) >= nowMs + 49 * 3600_000);
+        strict_1.default.ok(far.length > 0 && far.every((s) => s.akkCt === 19.4 && s.efCt === 26.12), "auch stündlich verdichtet");
+    });
 });

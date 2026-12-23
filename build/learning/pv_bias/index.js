@@ -193,6 +193,11 @@ async function runLearningTick(host, trigger = "interval") {
         }
         try {
             await (0, run_3.runAkkudoktor)(host, (0, run_2.getTibberActualPrices)());
+            // Quelle jetzt wählen, damit „Planung nutzt …“ nicht eine Runde hinterherhinkt.
+            if ((0, run_3.priceForecastSourceFromConfig)(host.config) !== "energyforecast") {
+                (0, run_2.resolvePriceForecastSource)(Date.now());
+                await host.setStateAsync("learning.energyforecast.akkudoktor_status_de", { val: (0, run_3.akkudoktorStatusDe)(), ack: true });
+            }
         }
         catch (e) {
             host.log.warn(`Akkudoktor-Preisprognose: ${e instanceof Error ? e.message : String(e)}`);

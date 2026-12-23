@@ -123,4 +123,40 @@ function tibberMap(known) {
         strict_1.default.match(st, /Tibber-Aufschlag gelernt: 15\.29/);
         strict_1.default.equal((0, run_1.getAkkudoktorPrice15MinSlots)(T0).length, 20);
     });
+    (0, node_test_1.it)("Grafik: Band je Viertelstunde und Rückblick bleibt nach Veröffentlichung stehen", async () => {
+        const dir = `/tmp/akk-test-frozen-${process.pid}`;
+        const host = {
+            config: {},
+            getAbsolutePath: () => dir,
+            log: { warn: () => { }, debug: () => { } },
+            setStateAsync: async () => { },
+            getStateAsync: async () => null,
+        };
+        const known = Array.from({ length: 8 }, (_, i) => [T0 - (8 - i) * H, 5 + i]);
+        const fetchFn = async (url) => ({ ok: true, status: 200, json: async () => (url.endsWith("forecast.json") ? { ...forecastJson, known } : { days: [] }) });
+        await (0, run_1.runAkkudoktor)(host, tibberMap(known), T0, fetchFn);
+        const band = (0, run_1.getAkkudoktorForecastBand)(T0);
+        const b0 = band.get(T0 + 15 * 60_000);
+        strict_1.default.ok(b0.lo < b0.ct && b0.ct < b0.hi, "Band umschließt Prognose");
+        strict_1.default.ok(Math.abs(b0.ct - (3.46 * 1.19 + 15.29)) < 0.05, `Endpreis ${b0.ct}`);
+        const frozenBefore = (0, run_1.getAkkudoktorFrozenForecast)().get(T0 + H);
+        strict_1.default.ok(frozenBefore > 15);
+        // Eine Stunde später: erste Stunden sind veröffentlicht und fallen aus der Prognose heraus.
+        const later = {
+            ...forecastJson,
+            issued: forecastJson.issued + 2 * H,
+            known: [...known, [T0, 1], [T0 + H, 1]],
+            forecast: forecastJson.forecast.slice(2),
+        };
+        const fetch2 = async (url) => ({ ok: true, status: 200, json: async () => (url.endsWith("forecast.json") ? later : { days: [] }) });
+        await (0, run_1.runAkkudoktor)(host, tibberMap(known), T0 + 2 * H, fetch2);
+        strict_1.default.equal((0, run_1.getAkkudoktorFrozenForecast)().get(T0 + H), frozenBefore, "frühere Prognose bleibt für den Rückblick");
+        strict_1.default.equal((0, run_1.getAkkudoktorFrozenForecast)().get(T0 + H + 45 * 60_000), frozenBefore, "gilt für alle 4 Viertelstunden");
+    });
+    (0, node_test_1.it)("Status zeigt sofort die gewählte Quelle", () => {
+        (0, run_1.setAkkudoktorStateForTests)({ forecast: (0, parse_1.parseAkkForecast)(forecastJson), offsetCt: 15.288, forecastAtMs: 1 });
+        strict_1.default.equal((0, run_2.resolvePriceForecastSource)(T0), "akkudoktor");
+        strict_1.default.equal((0, run_1.getActivePriceForecastSource)(), "akkudoktor");
+        strict_1.default.match((0, run_1.akkudoktorStatusDe)(T0), /Planung nutzt: Akkudoktor/);
+    });
 });

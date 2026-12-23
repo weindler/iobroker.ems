@@ -5,8 +5,8 @@ import { pvBiasConfigFromAdapter } from "./config";
 import { ensurePriceLearningStates, runPriceLearning } from "../price_learning";
 import { ensurePriceForecastLearningStates, runPriceForecastLearning } from "../price_forecast";
 import { ensureEnergyforecastStates } from "../energyforecast/ensure_states";
-import { getTibberActualPrices, runEnergyforecast, type EnergyforecastHost } from "../energyforecast/run";
-import { runAkkudoktor, type AkkudoktorHost } from "../akkudoktor/run";
+import { getTibberActualPrices, resolvePriceForecastSource, runEnergyforecast, type EnergyforecastHost } from "../energyforecast/run";
+import { akkudoktorStatusDe, priceForecastSourceFromConfig, runAkkudoktor, type AkkudoktorHost } from "../akkudoktor/run";
 import { ensurePriceOutlookStates, runPriceOutlook, type PriceOutlookHost } from "../price_outlook";
 import { ensureHouseLoadLearningStates, runHouseLoadLearning } from "../house_load";
 import { ensureThermalRuntimeLearningStates, runThermalRuntimeLearning } from "../thermal_runtime";
@@ -213,6 +213,11 @@ async function runLearningTick(
 		}
 		try {
 			await runAkkudoktor(host as unknown as AkkudoktorHost, getTibberActualPrices());
+			// Quelle jetzt wählen, damit „Planung nutzt …“ nicht eine Runde hinterherhinkt.
+			if (priceForecastSourceFromConfig((host as unknown as { config?: unknown }).config) !== "energyforecast") {
+				resolvePriceForecastSource(Date.now());
+				await host.setStateAsync("learning.energyforecast.akkudoktor_status_de", { val: akkudoktorStatusDe(), ack: true });
+			}
 		} catch (e) {
 			host.log.warn(`Akkudoktor-Preisprognose: ${e instanceof Error ? e.message : String(e)}`);
 		}

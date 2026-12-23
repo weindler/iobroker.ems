@@ -8,6 +8,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Preisgrafik: Energyforecast und Akkudoktor im Vergleich. Für die Zukunft beide Prognosen als Linien, dazu das 80-%-Band von Akkudoktor; in der Legende steht, welche Prognose die Planung nutzt.
+- Preisgrafik Rückblick: neben der früheren Energyforecast-Prognose jetzt auch die frühere Akkudoktor-Prognose (füllt sich ab dieser Version Tag für Tag). Der Tooltip zeigt beide Werte und die Abweichung zum echten Preis.
+- Akkudoktor-Status: „Planung nutzt …“ zeigt die gewählte Quelle sofort und hinkt nicht mehr eine Runde hinterher.
+
 ### Neu
 - **Akkudoktor-Strompreisprognose als zweite Quelle:** Für Stunden, deren Börsenpreis noch nicht veröffentlicht ist, kann die Planung jetzt die Prognose von tools.akkudoktor.net nutzen (frei, ohne Konto). Der persönliche Tibber-Aufschlag wird aus den echten Tibber-Preisen gelernt (Endpreis = Börse × 1,19 + Aufschlag). Neue Einstellung „Preisprognose für die Planung“ (Admin → Energyforecast-Bereich): Automatisch (Standard, nimmt die Quelle mit dem kleineren Fehler der letzten 14 Tage), Energyforecast oder Akkudoktor. Stand und genutzte Quelle: `learning.energyforecast.akkudoktor_status_de`.
 - Akkudoktor liefert 4 Tage stündlich; die Genauigkeit wird aus dem öffentlichen Archiv von Akkudoktor berechnet (Vorlauf 1 Tag, brutto).

@@ -28,7 +28,12 @@ import {
 import { GRID_SUPPLY_STATE_IDS } from "../supply/grid_states";
 import { getForecastOnlyPriceStarts } from "../supply/grid_read";
 import { PRICE_HISTORY_CATEGORY, mergePriceHistory, readPriceHistory, writePriceHistory } from "./price_history";
-import { getEnergyforecastFrozenForecast, getEnergyforecastPrice15MinSlots } from "../../learning/energyforecast/run";
+import {
+	getEnergyforecastForecastOnly,
+	getEnergyforecastFrozenForecast,
+	getEnergyforecastPrice15MinSlots,
+} from "../../learning/energyforecast/run";
+import { getActivePriceForecastSource, getAkkudoktorForecastBand, getAkkudoktorFrozenForecast } from "../../learning/akkudoktor/run";
 import { asNum, type StateHost } from "../../ems_light/state_util";
 import { setStateIfChanged } from "../../policy/core/state_write";
 import { BAT } from "../../addons/battery/ensure_states";
@@ -164,6 +169,10 @@ export async function publishVisPriceTimeline(host: StateHost, now = new Date())
 			gridSlots: withHistory,
 			forecastStartsMs: forecastOnly,
 			frozenForecastCt: getEnergyforecastFrozenForecast(),
+			frozenAkkCt: getAkkudoktorFrozenForecast(),
+			efForecastCt: getEnergyforecastForecastOnly(now.getTime() - 15 * 60_000),
+			akkForecast: getAkkudoktorForecastBand(now.getTime() - 15 * 60_000),
+			forecastSource: forecastOnly.size > 0 ? getActivePriceForecastSource() : null,
 			batteryAlloc: asAlloc(batteryAlloc),
 			wallboxAlloc: asAlloc(wallboxAlloc),
 			immersionAlloc: asAlloc(immersionAlloc),

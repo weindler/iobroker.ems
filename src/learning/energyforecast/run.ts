@@ -117,19 +117,34 @@ export function getEnergyforecastFrozenForecast(): ReadonlyMap<number, number> {
 export function getEnergyforecastPrice15MinSlots(fromMs: number): Price15MinSlot[] {
 	const ef = energyforecastSlotsOnly(fromMs);
 	const akk = getAkkudoktorPrice15MinSlots(fromMs);
-	const pick = chooseForecastSource({
-		source: memorySource,
-		efMaeCt: memoryEfMaeCt,
-		efAvailable: ef.some((s) => s.origin === "forecast"),
-		akkAvailable: akk.length > 0,
-	});
-	if (pick !== "akkudoktor") return ef;
+	if (pickSource(ef, akk) !== "akkudoktor") return ef;
 	// Veröffentlichte Preise bleiben; Prognose-Stunden kommen von Akkudoktor.
 	const published = ef.filter((s) => s.origin !== "forecast");
 	const taken = new Set(published.map((s) => s.slotStartMs));
 	const lastPublished = published.length ? Math.max(...published.map((s) => s.slotStartMs)) : -Infinity;
 	const out = [...published, ...akk.filter((s) => !taken.has(s.slotStartMs) && s.slotStartMs > lastPublished)];
 	return out.sort((a, b) => a.slotStartMs - b.slotStartMs);
+}
+
+function pickSource(ef: Price15MinSlot[], akk: Price15MinSlot[]): "energyforecast" | "akkudoktor" {
+	return chooseForecastSource({
+		source: memorySource,
+		efMaeCt: memoryEfMaeCt,
+		efAvailable: ef.some((s) => s.origin === "forecast"),
+		akkAvailable: akk.length > 0,
+	});
+}
+
+/** Welche Prognosequelle die Planung jetzt nimmt (setzt auch die Anzeige „Planung nutzt …“). */
+export function resolvePriceForecastSource(fromMs: number): "energyforecast" | "akkudoktor" {
+	return pickSource(energyforecastSlotsOnly(fromMs), getAkkudoktorPrice15MinSlots(fromMs));
+}
+
+/** Nur die Energyforecast-Prognose (korrigiert) je Viertelstunde, ab `fromMs` — für die Vergleichsgrafik. */
+export function getEnergyforecastForecastOnly(fromMs: number): Map<number, number> {
+	const out = new Map<number, number>();
+	for (const s of energyforecastSlotsOnly(fromMs)) if (s.origin === "forecast") out.set(s.slotStartMs, s.priceCtPerKwh);
+	return out;
 }
 
 function energyforecastSlotsOnly(fromMs: number): Price15MinSlot[] {

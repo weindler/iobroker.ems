@@ -17,6 +17,7 @@ const grid_states_1 = require("../supply/grid_states");
 const grid_read_1 = require("../supply/grid_read");
 const price_history_1 = require("./price_history");
 const run_1 = require("../../learning/energyforecast/run");
+const run_2 = require("../../learning/akkudoktor/run");
 const state_util_1 = require("../../ems_light/state_util");
 const state_write_1 = require("../../policy/core/state_write");
 const ensure_states_1 = require("../../addons/battery/ensure_states");
@@ -134,6 +135,10 @@ async function publishVisPriceTimeline(host, now = new Date()) {
             gridSlots: withHistory,
             forecastStartsMs: forecastOnly,
             frozenForecastCt: (0, run_1.getEnergyforecastFrozenForecast)(),
+            frozenAkkCt: (0, run_2.getAkkudoktorFrozenForecast)(),
+            efForecastCt: (0, run_1.getEnergyforecastForecastOnly)(now.getTime() - 15 * 60_000),
+            akkForecast: (0, run_2.getAkkudoktorForecastBand)(now.getTime() - 15 * 60_000),
+            forecastSource: forecastOnly.size > 0 ? (0, run_2.getActivePriceForecastSource)() : null,
             batteryAlloc: asAlloc(batteryAlloc),
             wallboxAlloc: asAlloc(wallboxAlloc),
             immersionAlloc: asAlloc(immersionAlloc),

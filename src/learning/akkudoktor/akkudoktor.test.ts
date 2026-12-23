@@ -4,13 +4,17 @@ import { akkAccuracyFromReview, learnAkkOffsetCt, parseAkkForecast } from "./par
 import {
 	AKK_VAT_FACTOR,
 	chooseForecastSource,
+	getActivePriceForecastSource,
+	getAkkudoktorForecastBand,
+	getAkkudoktorFrozenForecast,
 	getAkkudoktorPrice15MinSlots,
+	akkudoktorStatusDe,
 	priceForecastSourceFromConfig,
 	resetAkkudoktorRunState,
 	runAkkudoktor,
 	setAkkudoktorStateForTests,
 } from "./run";
-import { getEnergyforecastPrice15MinSlots, resetEnergyforecastRunState } from "../energyforecast/run";
+import { getEnergyforecastPrice15MinSlots, resetEnergyforecastRunState, resolvePriceForecastSource } from "../energyforecast/run";
 
 const H = 3_600_000;
 const T0 = Date.parse("2026-12-23T23:00:00.000Z"); // 24.12. 00:00 Ortszeit
@@ -136,5 +140,45 @@ describe("Akkudoktor-Preisprognose", () => {
 		const st = String(states.get("learning.energyforecast.akkudoktor_status_de"));
 		assert.match(st, /Tibber-Aufschlag gelernt: 15\.29/);
 		assert.equal(getAkkudoktorPrice15MinSlots(T0).length, 20);
+	});
+
+	it("Grafik: Band je Viertelstunde und Rückblick bleibt nach Veröffentlichung stehen", async () => {
+		const dir = `/tmp/akk-test-frozen-${process.pid}`;
+		const host = {
+			config: {},
+			getAbsolutePath: () => dir,
+			log: { warn: () => {}, debug: () => {} },
+			setStateAsync: async () => {},
+			getStateAsync: async () => null,
+		};
+		const known: Array<[number, number]> = Array.from({ length: 8 }, (_, i) => [T0 - (8 - i) * H, 5 + i]);
+		const fetchFn = async (url: string) =>
+			({ ok: true, status: 200, json: async () => (url.endsWith("forecast.json") ? { ...forecastJson, known } : { days: [] }) }) as Response;
+		await runAkkudoktor(host as never, tibberMap(known), T0, fetchFn);
+		const band = getAkkudoktorForecastBand(T0);
+		const b0 = band.get(T0 + 15 * 60_000)!;
+		assert.ok(b0.lo! < b0.ct && b0.ct < b0.hi!, "Band umschließt Prognose");
+		assert.ok(Math.abs(b0.ct - (3.46 * 1.19 + 15.29)) < 0.05, `Endpreis ${b0.ct}`);
+		const frozenBefore = getAkkudoktorFrozenForecast().get(T0 + H)!;
+		assert.ok(frozenBefore > 15);
+		// Eine Stunde später: erste Stunden sind veröffentlicht und fallen aus der Prognose heraus.
+		const later = {
+			...forecastJson,
+			issued: forecastJson.issued + 2 * H,
+			known: [...known, [T0, 1], [T0 + H, 1]],
+			forecast: forecastJson.forecast.slice(2),
+		};
+		const fetch2 = async (url: string) =>
+			({ ok: true, status: 200, json: async () => (url.endsWith("forecast.json") ? later : { days: [] }) }) as Response;
+		await runAkkudoktor(host as never, tibberMap(known), T0 + 2 * H, fetch2);
+		assert.equal(getAkkudoktorFrozenForecast().get(T0 + H), frozenBefore, "frühere Prognose bleibt für den Rückblick");
+		assert.equal(getAkkudoktorFrozenForecast().get(T0 + H + 45 * 60_000), frozenBefore, "gilt für alle 4 Viertelstunden");
+	});
+
+	it("Status zeigt sofort die gewählte Quelle", () => {
+		setAkkudoktorStateForTests({ forecast: parseAkkForecast(forecastJson)!, offsetCt: 15.288, forecastAtMs: 1 });
+		assert.equal(resolvePriceForecastSource(T0), "akkudoktor");
+		assert.equal(getActivePriceForecastSource(), "akkudoktor");
+		assert.match(akkudoktorStatusDe(T0), /Planung nutzt: Akkudoktor/);
 	});
 });

@@ -37,6 +37,9 @@ exports.AKK_AUTO_MIN_DAYS = exports.AKK_RETRY_MS = exports.AKK_REVIEW_INTERVAL_M
 exports.priceForecastSourceFromConfig = priceForecastSourceFromConfig;
 exports.runAkkudoktor = runAkkudoktor;
 exports.akkudoktorStatusDe = akkudoktorStatusDe;
+exports.getAkkudoktorFrozenForecast = getAkkudoktorFrozenForecast;
+exports.getAkkudoktorForecastBand = getAkkudoktorForecastBand;
+exports.getActivePriceForecastSource = getActivePriceForecastSource;
 exports.getAkkudoktorAccuracy = getAkkudoktorAccuracy;
 exports.getAkkudoktorPrice15MinSlots = getAkkudoktorPrice15MinSlots;
 exports.chooseForecastSource = chooseForecastSource;
@@ -150,6 +153,8 @@ async function runAkkudoktor(host, tibberActual, nowMs = Date.now(), fetchFn = f
             changed = true;
         }
     }
+    if (freezeAkkForecast(nowMs))
+        changed = true;
     if (changed)
         await writeCache(dir, memory);
     await host.setStateAsync("learning.energyforecast.akkudoktor_status_de", { val: akkudoktorStatusDe(nowMs), ack: true });
@@ -171,6 +176,74 @@ function akkudoktorStatusDe(nowMs = Date.now()) {
     parts.push(`Planung nutzt: ${activeSource === "akkudoktor" ? "Akkudoktor" : "Energyforecast"}.`);
     void nowMs;
     return parts.join(" ");
+}
+const AKK_FROZEN_KEEP_MS = 4 * 86_400_000;
+function akkEndCt(netCt, offsetCt) {
+    return Math.round((netCt * exports.AKK_VAT_FACTOR + offsetCt) * 100) / 100;
+}
+/** Letzte Prognose je noch nicht veröffentlichter Stunde merken (für den Rückblick in der Grafik). */
+function freezeAkkForecast(nowMs) {
+    const f = memory.forecast;
+    if (!f || memory.offsetCt === null)
+        return false;
+    const known = new Set(f.known.map((k) => k[0]));
+    const frozen = { ...(memory.frozen ?? {}) };
+    let changed = false;
+    for (const h of f.hours) {
+        if (known.has(h.startMs))
+            continue;
+        const ct = akkEndCt(h.p, memory.offsetCt);
+        if (frozen[String(h.startMs)] !== ct) {
+            frozen[String(h.startMs)] = ct;
+            changed = true;
+        }
+    }
+    for (const k of Object.keys(frozen)) {
+        if (nowMs - Number(k) > AKK_FROZEN_KEEP_MS) {
+            delete frozen[k];
+            changed = true;
+        }
+    }
+    if (changed)
+        memory.frozen = frozen;
+    return changed;
+}
+/** Viertelstunde (ms) → früher festgehaltene Akkudoktor-Prognose (ct/kWh). */
+function getAkkudoktorFrozenForecast() {
+    const out = new Map();
+    for (const [k, ct] of Object.entries(memory.frozen ?? {})) {
+        const h = Number(k);
+        if (!Number.isFinite(h) || typeof ct !== "number")
+            continue;
+        for (let i = 0; i < 4; i++)
+            out.set(h + i * 900_000, ct);
+    }
+    return out;
+}
+/** Akkudoktor-Prognose mit 80-%-Band (Endpreis ct/kWh) je Viertelstunde ab `fromMs` — für die Vergleichsgrafik. */
+function getAkkudoktorForecastBand(fromMs) {
+    const out = new Map();
+    const f = memory.forecast;
+    if (!f || memory.offsetCt === null)
+        return out;
+    const off = memory.offsetCt;
+    for (const h of f.hours) {
+        const slot = {
+            ct: akkEndCt(h.p, off),
+            lo: h.lo === null ? null : akkEndCt(h.lo, off),
+            hi: h.hi === null ? null : akkEndCt(h.hi, off),
+        };
+        for (let i = 0; i < 4; i++) {
+            const start = h.startMs + i * 900_000;
+            if (start >= fromMs)
+                out.set(start, slot);
+        }
+    }
+    return out;
+}
+/** Quelle, die die Planung zuletzt gewählt hat. */
+function getActivePriceForecastSource() {
+    return activeSource;
 }
 function getAkkudoktorAccuracy() {
     return memory.accuracy;

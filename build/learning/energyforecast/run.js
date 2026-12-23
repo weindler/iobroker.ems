@@ -8,6 +8,8 @@ exports.recordTibberPrices = recordTibberPrices;
 exports.frozenForecastFromSnapshots = frozenForecastFromSnapshots;
 exports.getEnergyforecastFrozenForecast = getEnergyforecastFrozenForecast;
 exports.getEnergyforecastPrice15MinSlots = getEnergyforecastPrice15MinSlots;
+exports.resolvePriceForecastSource = resolvePriceForecastSource;
+exports.getEnergyforecastForecastOnly = getEnergyforecastForecastOnly;
 exports.runEnergyforecast = runEnergyforecast;
 exports.resetEnergyforecastRunState = resetEnergyforecastRunState;
 const client_1 = require("./client");
@@ -90,13 +92,7 @@ function getEnergyforecastFrozenForecast() {
 function getEnergyforecastPrice15MinSlots(fromMs) {
     const ef = energyforecastSlotsOnly(fromMs);
     const akk = (0, run_1.getAkkudoktorPrice15MinSlots)(fromMs);
-    const pick = (0, run_1.chooseForecastSource)({
-        source: memorySource,
-        efMaeCt: memoryEfMaeCt,
-        efAvailable: ef.some((s) => s.origin === "forecast"),
-        akkAvailable: akk.length > 0,
-    });
-    if (pick !== "akkudoktor")
+    if (pickSource(ef, akk) !== "akkudoktor")
         return ef;
     // Veröffentlichte Preise bleiben; Prognose-Stunden kommen von Akkudoktor.
     const published = ef.filter((s) => s.origin !== "forecast");
@@ -104,6 +100,26 @@ function getEnergyforecastPrice15MinSlots(fromMs) {
     const lastPublished = published.length ? Math.max(...published.map((s) => s.slotStartMs)) : -Infinity;
     const out = [...published, ...akk.filter((s) => !taken.has(s.slotStartMs) && s.slotStartMs > lastPublished)];
     return out.sort((a, b) => a.slotStartMs - b.slotStartMs);
+}
+function pickSource(ef, akk) {
+    return (0, run_1.chooseForecastSource)({
+        source: memorySource,
+        efMaeCt: memoryEfMaeCt,
+        efAvailable: ef.some((s) => s.origin === "forecast"),
+        akkAvailable: akk.length > 0,
+    });
+}
+/** Welche Prognosequelle die Planung jetzt nimmt (setzt auch die Anzeige „Planung nutzt …“). */
+function resolvePriceForecastSource(fromMs) {
+    return pickSource(energyforecastSlotsOnly(fromMs), (0, run_1.getAkkudoktorPrice15MinSlots)(fromMs));
+}
+/** Nur die Energyforecast-Prognose (korrigiert) je Viertelstunde, ab `fromMs` — für die Vergleichsgrafik. */
+function getEnergyforecastForecastOnly(fromMs) {
+    const out = new Map();
+    for (const s of energyforecastSlotsOnly(fromMs))
+        if (s.origin === "forecast")
+            out.set(s.slotStartMs, s.priceCtPerKwh);
+    return out;
 }
 function energyforecastSlotsOnly(fromMs) {
     const out = [];

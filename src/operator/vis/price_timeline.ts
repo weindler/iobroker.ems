@@ -35,6 +35,14 @@ export interface VisPriceTimelineSlot {
 	forecast?: boolean;
 	/** Früher festgehaltene Energyforecast-Prognose für diese Zeit (nur wenn der echte Preis inzwischen feststeht). */
 	forecastCt?: number;
+	/** Früher festgehaltene Akkudoktor-Prognose (nur wenn der echte Preis feststeht). */
+	forecastAkkCt?: number;
+	/** Zukunft ohne veröffentlichten Preis: Energyforecast-Prognose. */
+	efCt?: number;
+	/** Zukunft ohne veröffentlichten Preis: Akkudoktor-Prognose und 80-%-Band. */
+	akkCt?: number;
+	akkLo?: number;
+	akkHi?: number;
 	/** Price ≥ GB min — allowance only, not an EMS action. */
 	gbPriceOk: boolean;
 	actions: VisPriceActionKind[];
@@ -57,6 +65,8 @@ export interface VisPriceTimeline {
 	dayMax: VisPriceExtreme | null;
 	windowStartIso: string;
 	windowEndIso: string;
+	/** Welche Prognose die Planung nutzt (null = keine Prognose im Spiel). */
+	forecastSource?: "energyforecast" | "akkudoktor" | null;
 	slots: VisPriceTimelineSlot[];
 }
 
@@ -86,6 +96,13 @@ export interface BuildVisPriceTimelineInput {
 	forecastStartsMs?: ReadonlySet<number>;
 	/** Startzeit (ms) → früher festgehaltene Energyforecast-Prognose (ct/kWh). */
 	frozenForecastCt?: ReadonlyMap<number, number>;
+	/** Startzeit (ms) → früher festgehaltene Akkudoktor-Prognose (ct/kWh). */
+	frozenAkkCt?: ReadonlyMap<number, number>;
+	/** Startzeit (ms) → Energyforecast-Prognose (Zukunft). */
+	efForecastCt?: ReadonlyMap<number, number>;
+	/** Startzeit (ms) → Akkudoktor-Prognose mit Band (Zukunft). */
+	akkForecast?: ReadonlyMap<number, { ct: number; lo: number | null; hi: number | null }>;
+	forecastSource?: "energyforecast" | "akkudoktor" | null;
 	batteryAlloc: VisPriceAllocEntry[];
 	wallboxAlloc: VisPriceAllocEntry[];
 	immersionAlloc: VisPriceAllocEntry[];
@@ -178,6 +195,24 @@ export function emptyVisPriceTimeline(now: Date, timezone = VIS_PRICE_TIMEZONE):
 	};
 }
 
+type AvgKey = "forecastCt" | "forecastAkkCt" | "efCt" | "akkCt" | "akkLo" | "akkHi";
+
+function avgField(bucket: VisPriceTimelineSlot[], key: AvgKey): number | null {
+	const vals = bucket.map((b) => b[key]).filter((v): v is number => typeof v === "number");
+	return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+}
+
+function akkFields(
+	a: { ct: number; lo: number | null; hi: number | null },
+	r2: (v: number) => number,
+): Pick<VisPriceTimelineSlot, "akkCt" | "akkLo" | "akkHi"> {
+	return {
+		akkCt: r2(a.ct),
+		...(a.lo === null ? {} : { akkLo: r2(a.lo) }),
+		...(a.hi === null ? {} : { akkHi: r2(a.hi) }),
+	};
+}
+
 /** Compact VIS payload from already-published prices + allocations. */
 export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPriceTimeline {
 	const timezone = input.timezone?.trim() || VIS_PRICE_TIMEZONE;
@@ -188,6 +223,10 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 	const quarterAheadMs = VIS_PRICE_QUARTER_AHEAD_HOURS * 3600_000;
 	const forecastStarts = input.forecastStartsMs ?? new Set<number>();
 	const frozen = input.frozenForecastCt ?? new Map<number, number>();
+	const frozenAkk = input.frozenAkkCt ?? new Map<number, number>();
+	const efFc = input.efForecastCt ?? new Map<number, number>();
+	const akkFc = input.akkForecast ?? new Map<number, { ct: number; lo: number | null; hi: number | null }>();
+	const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 	const priced: Array<{ startIso: string; endIso: string; startMs: number; endMs: number; priceCt: number | null }> = [];
 	for (const raw of input.gridSlots) {
@@ -251,6 +290,11 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 			...(!forecastStarts.has(s.startMs) && s.priceCt !== null && frozen.has(s.startMs)
 				? { forecastCt: Math.round((frozen.get(s.startMs) as number) * 100) / 100 }
 				: {}),
+			...(!forecastStarts.has(s.startMs) && s.priceCt !== null && frozenAkk.has(s.startMs)
+				? { forecastAkkCt: r2(frozenAkk.get(s.startMs) as number) }
+				: {}),
+			...(forecastStarts.has(s.startMs) && efFc.has(s.startMs) ? { efCt: r2(efFc.get(s.startMs) as number) } : {}),
+			...(forecastStarts.has(s.startMs) && akkFc.has(s.startMs) ? akkFields(akkFc.get(s.startMs)!, r2) : {}),
 		});
 	}
 
@@ -261,8 +305,12 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 	const flush = (): void => {
 		if (!bucket.length) return;
 		const priceSlots = bucket.filter((b) => b.priceCt !== null);
-		const fcSlots = bucket.filter((b) => typeof b.forecastCt === "number");
-		const fcAvg = fcSlots.length ? Math.round((fcSlots.reduce((sum, b) => sum + (b.forecastCt as number), 0) / fcSlots.length) * 100) / 100 : null;
+		const fcAvg = avgField(bucket, "forecastCt");
+		const extra: Partial<VisPriceTimelineSlot> = {};
+		for (const k of ["forecastAkkCt", "efCt", "akkCt", "akkLo", "akkHi"] as const) {
+			const v = avgField(bucket, k);
+			if (v !== null) extra[k] = v;
+		}
 		const avg = priceSlots.length ? priceSlots.reduce((sum, b) => sum + (b.priceCt as number), 0) / priceSlots.length : null;
 		compact.push({
 			startIso: bucket[0].startIso,
@@ -274,6 +322,7 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 			actions: [],
 			...(bucket.every((b) => b.forecast) ? { forecast: true } : {}),
 			...(fcAvg === null ? {} : { forecastCt: fcAvg }),
+			...extra,
 		});
 		bucket = [];
 	};
@@ -301,6 +350,7 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 		dayMax: pickExtreme(dayPriced, "max"),
 		windowStartIso: new Date(windowStartMs).toISOString(),
 		windowEndIso: new Date(windowEndMs).toISOString(),
+		forecastSource: input.forecastSource ?? null,
 		slots: compact,
 	};
 }

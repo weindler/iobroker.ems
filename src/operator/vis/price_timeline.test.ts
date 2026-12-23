@@ -242,4 +242,53 @@ describe("buildVisPriceTimeline (read-only reshape)", () => {
 		assert.ok(nearPublished.every((s) => s.forecast === undefined));
 		assert.ok(board.slots.length < 300, "deutlich weniger als 480 Viertelstunden");
 	});
+
+	it("Vergleich: beide Prognosen + Band in der Zukunft, beide früheren Prognosen im Rückblick", () => {
+		const nowMs = NOW.getTime();
+		const grid = hoursAround(NOW, 3, 60, () => 30);
+		const fcFrom = nowMs + 12 * 3600_000;
+		const forecastStarts = new Set<number>();
+		const ef = new Map<number, number>();
+		const akk = new Map<number, { ct: number; lo: number | null; hi: number | null }>();
+		const frozenEf = new Map<number, number>();
+		const frozenAkk = new Map<number, number>();
+		for (const g of grid) {
+			const ms = Date.parse(g.startIso as string);
+			if (ms >= fcFrom) {
+				forecastStarts.add(ms);
+				ef.set(ms, 26.123);
+				akk.set(ms, { ct: 19.4, lo: 17, hi: 23.456 });
+			} else if (ms < nowMs) {
+				frozenEf.set(ms, 28);
+				frozenAkk.set(ms, 29.5);
+			}
+		}
+		const board = buildVisPriceTimeline({
+			now: NOW,
+			currentPriceCt: 30,
+			gbMinPriceCt: null,
+			gbPriceAllowed: null,
+			gridSlots: grid,
+			forecastStartsMs: forecastStarts,
+			frozenForecastCt: frozenEf,
+			frozenAkkCt: frozenAkk,
+			efForecastCt: ef,
+			akkForecast: akk,
+			forecastSource: "akkudoktor",
+			batteryAlloc: [],
+			wallboxAlloc: [],
+			immersionAlloc: [],
+			climateAlloc: [],
+		});
+		assert.equal(board.forecastSource, "akkudoktor");
+		const fut = board.slots.filter((s) => s.forecast);
+		assert.ok(fut.length > 0);
+		assert.ok(fut.every((s) => s.efCt === 26.12 && s.akkCt === 19.4 && s.akkLo === 17 && s.akkHi === 23.46));
+		const past = board.slots.filter((s) => Date.parse(s.endIso) <= nowMs);
+		assert.ok(past.length > 0 && past.every((s) => s.forecastCt === 28 && s.forecastAkkCt === 29.5));
+		const published = board.slots.filter((s) => !s.forecast);
+		assert.ok(published.every((s) => s.efCt === undefined && s.akkCt === undefined), "keine Prognoselinien über echten Preisen");
+		const far = board.slots.filter((s) => Date.parse(s.startIso) >= nowMs + 49 * 3600_000);
+		assert.ok(far.length > 0 && far.every((s) => s.akkCt === 19.4 && s.efCt === 26.12), "auch stündlich verdichtet");
+	});
 });

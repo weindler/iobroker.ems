@@ -2670,6 +2670,7 @@ export function runScoreBasedAllocation(
 			wearCtPerKwh: bat.wearCtPerKwh ?? null, priceSource: input.prices.source ?? null,
 			mode: input.globalMode,
 			gentleCharge: bat.gentleGridCharge === true,
+			cheapTopOff: bat.cheapTopOff ?? null,
 		}) : null;
 	if (bridge?.usable && bridge.gridEnergyKwh > EPS && bridge.targetSocPct != null && bridge.chargeEndIso &&
 		bat.socPct != null && bat.usableCapacityKwh != null) {

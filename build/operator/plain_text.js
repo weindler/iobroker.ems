@@ -161,7 +161,11 @@ function buildPlainTextDe(input) {
         if (g.usable && g.energyKwh > 0.05) {
             const a = g.startIso ? dayHm(Date.parse(g.startIso), input.nowMs, tz) : null;
             const b = g.endIso ? hm(Date.parse(g.endIso), tz) : null;
-            s.push(`Netzladen geplant: ${de1(g.energyKwh)} kWh${a && b ? ` ${a}–${b} Uhr` : ""}${g.targetSocPct != null ? ` bis ${Math.round(g.targetSocPct)} %` : ""}, weil der Strom später teurer ist.`);
+            const when = `${de1(g.energyKwh)} kWh${a && b ? ` ${a}–${b} Uhr` : ""}`;
+            const t = g.topOffFull;
+            s.push(t
+                ? `Pflege-Volladung vorgezogen: Netzladen ${when} auf 100 %, weil der Strom dann besonders günstig ist (Ø ${de1(t.priceCt)} ct, mit Verlusten und Verschleiß ${de1(t.effectiveCt)} ct, danach im Mittel ${de1(t.laterMedianCt)} ct).`
+                : `Netzladen geplant: ${when}${g.targetSocPct != null ? ` bis ${Math.round(g.targetSocPct)} %` : ""}, weil der Strom später teurer ist.`);
         }
         else if (g.usable) {
             s.push("Kein Netzladen nötig.");

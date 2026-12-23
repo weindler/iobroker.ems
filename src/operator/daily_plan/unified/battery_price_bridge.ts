@@ -31,6 +31,8 @@ export type PriceBridgeInput = {
 	exportCt?: number | null;
 	/** Netzladen folgt der Ladekurve „Schonendes Netzladen“ (Leistung je Ladestand). */
 	gentleCharge?: boolean;
+	/** Pflege-Volladung bei sehr günstigem Strom vorziehen (null/undefined = aus). */
+	cheapTopOff?: { daysRemaining: number | null; intervalDays: number | null } | null;
 };
 
 /** Entscheidung der Rechnung für eine Viertelstunde. */
@@ -53,6 +55,8 @@ export type PriceBridgeDecision = {
 	holdStartIso: string | null;
 	holdEndIso: string | null;
 	reasonDe: string;
+	/** Pflege-Volladung vorgezogen, weil der Strom besonders günstig ist. */
+	topOffFull?: { priceCt: number; effectiveCt: number; laterMedianCt: number } | null;
 };
 
 function plan0Published(slots: PriceBridgeSlot[], end: number): number {
@@ -87,13 +91,89 @@ export const GRID_SLOT_MIN_KWH = 0.05;
  * wird ohne Netzladung neu gerechnet — das Halten allein kann sich trotzdem lohnen.
  */
 export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDecision {
+	const topOff = cheapTopOffCheck(input);
+	if (topOff) {
+		const full = planBridgeCore(input, true, topOff);
+		if (full.decision.usable) return full.decision;
+	}
 	const withGrid = planBridgeCore(input, true);
 	if (withGrid.decision.usable || !withGrid.retryWithoutGrid) return withGrid.decision;
 	const holdOnly = planBridgeCore(input, false);
 	return holdOnly.decision.usable ? holdOnly.decision : withGrid.decision;
 }
 
-function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean): { decision: PriceBridgeDecision; retryWithoutGrid: boolean } {
+/** Toleranz: so viel teurer als der Tiefstpreis darf eine Viertelstunde im günstigen Ladefenster sein. */
+export const CHEAP_TOPOFF_WINDOW_CT = 1.5;
+/** Ladefenster für die vorgezogene Volladung muss innerhalb dieser Zeit beginnen. */
+const CHEAP_TOPOFF_START_WITHIN_MS = 24 * 3_600_000;
+
+type CheapTopOff = { fullByIndex: number; priceCt: number; effectiveCt: number; laterMedianCt: number; windowStartIndex: number };
+
+function median(v: number[]): number {
+	const a = [...v].sort((x, y) => x - y);
+	const m = Math.floor(a.length / 2);
+	return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2;
+}
+
+/**
+ * Pflege-Volladung vorziehen? Das EMS rechnet selbst:
+ * – Volladung ist in der zweiten Hälfte des Top-Off-Intervalls,
+ * – das günstige Ladefenster beginnt innerhalb von 24 h und ist der günstigste bis zur Fälligkeit
+ *   bekannte Preis (veröffentlicht und Prognose),
+ * – der Strom ist nach Verlusten und Verschleiß günstiger als der mittlere Preis der Stunden danach.
+ * Rückgabe: Index (im veröffentlichten Planfenster) nach dem die Batterie voll sein soll.
+ */
+export function cheapTopOffCheck(input: PriceBridgeInput): CheapTopOff | null {
+	const t = input.cheapTopOff;
+	if (!t || t.daysRemaining == null || t.intervalDays == null || !(t.intervalDays > 0)) return null;
+	if (t.daysRemaining > t.intervalDays / 2) return null;
+	if (input.socPct == null || input.socPct >= 99 || input.maxSocPct == null || input.maxSocPct < 100) return null;
+	const etaC = input.chargeEfficiency, etaD = input.dischargeEfficiency, wear = input.wearCtPerKwh;
+	if (etaC == null || etaD == null || !(etaC > 0) || !(etaD > 0) || wear == null) return null;
+	const slots = input.slots.filter(s => Date.parse(s.endIso) > input.nowMs);
+	const pricedEnd = slots.findIndex(s => s.importCt == null || !Number.isFinite(s.importCt));
+	const plan = slots.slice(0, pricedEnd < 0 ? slots.length : pricedEnd);
+	const published = plan.filter(s => !s.forecast);
+	if (published.length < 4) return null;
+	let minP = Infinity, minI = -1;
+	for (let i = 0; i < plan.length; i++) {
+		const s = plan[i]!;
+		if (s.forecast || !s.gridAllowed) continue;
+		if (s.importCt! < minP - 1e-9) { minP = s.importCt!; minI = i; }
+	}
+	if (minI < 0) return null;
+	// Fenster rund um den Tiefstpreis: zusammenhängende veröffentlichte Viertelstunden nahe am Tiefstpreis.
+	const near = (i: number): boolean => {
+		const s = plan[i];
+		return !!s && !s.forecast && s.gridAllowed && s.importCt! <= minP + CHEAP_TOPOFF_WINDOW_CT + 1e-9;
+	};
+	let a = minI, b = minI;
+	while (a > 0 && near(a - 1)) a--;
+	while (b + 1 < plan.length && near(b + 1)) b++;
+	if (Date.parse(plan[a]!.startIso) - input.nowMs > CHEAP_TOPOFF_START_WITHIN_MS) return null;
+	// Bis zur Fälligkeit nirgends (bekannt) günstiger.
+	const dueMs = input.nowMs + Math.max(1, t.daysRemaining) * 86_400_000;
+	for (let i = b + 1; i < plan.length; i++) {
+		if (Date.parse(plan[i]!.startIso) >= dueMs) break;
+		if (plan[i]!.importCt! < minP - 0.5) return null;
+	}
+	const windowAvg = plan.slice(a, b + 1).reduce((x, s) => x + s.importCt!, 0) / (b - a + 1);
+	const effectiveCt = windowAvg / (etaC * etaD) + wear;
+	const laterEnd = Date.parse(plan[b]!.endIso) + 24 * 3_600_000;
+	const later = plan.slice(b + 1).filter(s => Date.parse(s.startIso) < laterEnd).map(s => s.importCt!);
+	if (later.length < 8) return null;
+	const laterMedianCt = median(later);
+	if (effectiveCt > laterMedianCt) return null;
+	return {
+		fullByIndex: b,
+		windowStartIndex: a,
+		priceCt: Math.round(windowAvg * 10) / 10,
+		effectiveCt: Math.round(effectiveCt * 10) / 10,
+		laterMedianCt: Math.round(laterMedianCt * 10) / 10,
+	};
+}
+
+function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: CheapTopOff): { decision: PriceBridgeDecision; retryWithoutGrid: boolean } {
 	const done = (decision: PriceBridgeDecision, retryWithoutGrid = false) => ({ decision, retryWithoutGrid });
 	if (input.mode === "off") return done(unavailable("Batterieoptimierung ausgeschaltet."));
 	if (input.priceSource !== "dynamic_tariff") return done(unavailable("Keine veröffentlichten Tibber-Preise für eine verbindliche Netzladung."));
@@ -199,6 +279,8 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean): { decision
 				if (total < next[k2]! - 1e-9) { next[k2] = total; parent[i * (levels + 1) + k2] = k; }
 			}
 		}
+		// Vorgezogene Volladung: nach dem günstigen Fenster muss die Batterie voll sein.
+		if (topOff && i === topOff.fullByIndex) for (let k = 0; k < levels; k++) next[k] = INF;
 		cur = next;
 	}
 	let bestK = -1, bestCost = INF;
@@ -234,7 +316,10 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean): { decision
 	for (let i = 0; i < nSlots; i++) {
 		const g = flows[i]!.gridPart;
 		if (g >= GRID_SLOT_MIN_KWH) gridKwhAll += g;
-		if (g >= GRID_SLOT_MIN_KWH && (first < 0 || i === last + 1)) {
+		// Volladung: alle Netz-Viertelstunden bis zum Ende des günstigen Fensters gehören zur Ladung
+		// (die Ladekurve verteilt sie evtl. mit Lücken).
+		const inBlock = topOff ? i <= topOff.fullByIndex : first < 0 || i === last + 1;
+		if (g >= GRID_SLOT_MIN_KWH && inBlock) {
 			if (first < 0) first = i;
 			last = i;
 			gridKwh += g;
@@ -282,13 +367,15 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean): { decision
 	const hasHold = slotActions.some((a) => a.action === "hold");
 	// Die Rechnung hat mit Netzladung geplant, die wir nicht ausführen → ohne Netz neu rechnen.
 	const chargeRejected = gridKwhAll > 0 && (!hasCharge || benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh || benefitCt < MIN_BENEFIT_CT);
-	if ((!hasCharge && !hasHold) || benefitCt < MIN_BENEFIT_CT)
+	// Vorgezogene Volladung: Wirtschaftlichkeit hat cheapTopOffCheck schon geprüft (Pflege, nicht Gewinn).
+	if (topOff && !hasCharge) return done(unavailable("Volladung: keine Netzladung nötig."));
+	if (!topOff && ((!hasCharge && !hasHold) || benefitCt < MIN_BENEFIT_CT))
 		return done(unavailable("Preisvorteil nach Verlusten und Verschleiß nicht ausreichend."), chargeRejected);
-	if (hasCharge && benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh)
+	if (!topOff && hasCharge && benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh)
 		return done(unavailable(
 			`Preisvorteil zu klein: rund ${Math.round(benefitCt)} ct für ${gridKwh.toFixed(1)} kWh Netzladung (mindestens ${MIN_BENEFIT_CT_PER_GRID_KWH} ct je kWh nötig).`,
 		), true);
-	if (!hasCharge && gridKwhAll > 0) return done(unavailable("Netzladung zu klein für eine Ladesequenz."), true);
+	if (!topOff && !hasCharge && gridKwhAll > 0) return done(unavailable("Netzladung zu klein für eine Ladesequenz."), true);
 	let useFrom = -1;
 	for (let i = (hasCharge ? last + 1 : 0); i < nSlots; i++) if (flows[i]!.out > eps) { useFrom = i; break; }
 	const endIndex = hasCharge ? last : holdFrom >= 0 ? holdFrom : 0;
@@ -303,7 +390,8 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean): { decision
 		peakStartIso: useFrom >= 0 ? plan[useFrom]!.startIso : (holdTo >= 0 ? plan[holdTo]!.endIso : plan[nSlots - 1]!.endIso),
 		holdStartIso: holdFrom >= 0 ? plan[holdFrom]!.startIso : null,
 		holdEndIso: holdFrom >= 0 ? plan[holdTo]!.endIso : null,
-		reasonDe: `Optimierung über ${nSlots} bekannte Viertelstunden (Haus ${houseNet.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1)} kWh Netto-Bedarf nach PV, PV ${plan.reduce((a, s) => a + s.pvKwh! * confidence, 0).toFixed(1)} kWh gewichtet, Preis ${minPrice.toFixed(0)}–${Math.max(...plan.map(s => s.importCt!)).toFixed(0)} ct, Verluste ${Math.round((1 - etaC * etaD) * 100)} %, Verschleiß ${wearCt} ct/kWh, Sicherheitsmarge ${marginCt.toFixed(1)} ct/kWh): ${hasCharge ? `${gridKwh.toFixed(2)} kWh Netzladung bis ${Math.round(targetStored / cap * 100)} % Ziel-SOC` : "keine Netzladung"}${hasHold ? ", Entladung in günstigen Viertelstunden aussetzen" : ""}; Vorteil gegenüber Eigenverbrauch rund ${Math.round(benefitCt)} ct.`,
+		topOffFull: topOff ? { priceCt: topOff.priceCt, effectiveCt: topOff.effectiveCt, laterMedianCt: topOff.laterMedianCt } : null,
+		reasonDe: `${topOff ? `Pflege-Volladung vorgezogen: Strom im Ladefenster besonders günstig (Ø ${topOff.priceCt.toFixed(1)} ct, nach Verlusten und Verschleiß ${topOff.effectiveCt.toFixed(1)} ct, mittlerer Preis danach ${topOff.laterMedianCt.toFixed(1)} ct) — Ladung auf 100 %. ` : ""}Optimierung über ${nSlots} bekannte Viertelstunden (Haus ${houseNet.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1)} kWh Netto-Bedarf nach PV, PV ${plan.reduce((a, s) => a + s.pvKwh! * confidence, 0).toFixed(1)} kWh gewichtet, Preis ${minPrice.toFixed(0)}–${Math.max(...plan.map(s => s.importCt!)).toFixed(0)} ct, Verluste ${Math.round((1 - etaC * etaD) * 100)} %, Verschleiß ${wearCt} ct/kWh, Sicherheitsmarge ${marginCt.toFixed(1)} ct/kWh): ${hasCharge ? `${gridKwh.toFixed(2)} kWh Netzladung bis ${Math.round(targetStored / cap * 100)} % Ziel-SOC` : "keine Netzladung"}${hasHold ? ", Entladung in günstigen Viertelstunden aussetzen" : ""}; Vorteil gegenüber Eigenverbrauch rund ${Math.round(benefitCt)} ct.`,
 	});
 }
 

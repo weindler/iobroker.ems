@@ -104,6 +104,8 @@ export type UnifiedBatteryInput = {
 	wearCtPerKwh?: number | null;
 	/** Netzladen mit Ladekurve (Schonendes Netzladen, Schreibweg Sonnen direkt). */
 	gentleGridCharge?: boolean;
+	/** Pflege-Volladung bei sehr günstigem Strom vorziehen (null = aus). */
+	cheapTopOff?: { daysRemaining: number | null; intervalDays: number | null } | null;
 	/** Erlaubte Betriebsarten — frei erweiterbar, keine Sommer/Winter-Enums. */
 	allowedModes: string[];
 	reserveSocPct: number | null;

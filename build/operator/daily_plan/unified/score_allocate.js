@@ -2308,6 +2308,7 @@ function runScoreBasedAllocation(input, slots, opts) {
             wearCtPerKwh: bat.wearCtPerKwh ?? null, priceSource: input.prices.source ?? null,
             mode: input.globalMode,
             gentleCharge: bat.gentleGridCharge === true,
+            cheapTopOff: bat.cheapTopOff ?? null,
         }) : null;
     if (bridge?.usable && bridge.gridEnergyKwh > exports.EPS && bridge.targetSocPct != null && bridge.chargeEndIso &&
         bat.socPct != null && bat.usableCapacityKwh != null) {

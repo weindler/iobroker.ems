@@ -102,6 +102,8 @@ export interface BatteryConfig {
 	controlPath: "sonnen" | "evcc" | "direct";
 	/** Schonendes Netzladen: Ladekurve nach Ladestand (Schreibweg direkt). */
 	gentleGridCharge: boolean;
+	/** Pflege-Volladung vorziehen, wenn der Netzstrom besonders günstig ist (EMS rechnet selbst). */
+	cheapTopOff: boolean;
 	/** Backup-Puffer im Normalbetrieb (%), mindestens 10. */
 	backupBufferNormalPct: number;
 	/** Datenpunkt Backup-Puffer (leer = aus der Sonnen-Instanz abgeleitet: configurations.EM_USOC). */
@@ -161,6 +163,7 @@ export function batteryConfigFromAdapter(config: unknown): BatteryConfig {
 					? "evcc"
 					: "sonnen",
 		gentleGridCharge: bool(c, "bat_gentle_grid_charge", true),
+		cheapTopOff: bool(c, "bat_cheap_topoff", false),
 		backupBufferNormalPct: intIn(c, "bat_backup_buffer_normal_pct", 10, 10, 100),
 		backupBufferStateId: str(c, "bat_backup_buffer_state"),
 		evccModeSetStateId: str(c, "bat_evcc_mode_set_state").trim(),

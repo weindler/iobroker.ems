@@ -702,3 +702,4 @@ build/statistics/report.test.js
 build/operator/daily_plan/unified/quarter_freeze.test.js
 build/operator/daily_plan/unified/battery_quarter_decision.test.js
 build/learning/akkudoktor/akkudoktor.test.js
+build/operator/daily_plan/unified/battery_cheap_topoff.test.js

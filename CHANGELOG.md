@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Neu (Admin → Batterie): „Volladung bei sehr günstigem Strom vorziehen“. Ist die Pflege-Volladung in der zweiten Hälfte des Top-Off-Intervalls, rechnet das EMS selbst: Ist die kommende Nacht der günstigste bekannte Preis bis zur Fälligkeit und ist der Strom nach Verlusten und Verschleiß günstiger als der mittlere Preis danach, lädt es dort auf 100 %. Die Ladung zählt als Pflege-Volladung; schonendes Netzladen gilt weiter.
+- Plan in Klartext und Batteriestrategie sagen ausdrücklich „Pflege-Volladung vorgezogen … auf 100 %, weil der Strom dann besonders günstig ist“ mit Preis, Preis nach Verlusten und mittlerem Preis danach.
+
 - Preisgrafik: Energyforecast und Akkudoktor im Vergleich. Für die Zukunft beide Prognosen als Linien, dazu das 80-%-Band von Akkudoktor; in der Legende steht, welche Prognose die Planung nutzt.
 - Preisgrafik Rückblick: neben der früheren Energyforecast-Prognose jetzt auch die frühere Akkudoktor-Prognose (füllt sich ab dieser Version Tag für Tag). Der Tooltip zeigt beide Werte und die Abweichung zum echten Preis.
 - Akkudoktor-Status: „Planung nutzt …“ zeigt die gewählte Quelle sofort und hinkt nicht mehr eine Runde hinterher.

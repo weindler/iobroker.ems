@@ -2391,6 +2391,17 @@
 					"lg": 6,
 					"xl": 6
 				},
+				"bat_cheap_topoff": {
+					"type": "checkbox",
+					"label": "Volladung bei sehr günstigem Strom vorziehen",
+					"help": "An: Ist die Pflege-Volladung in der zweiten Hälfte des Top-Off-Intervalls und der Netzstrom in der kommenden Nacht der günstigste bis dahin bekannte, lädt das EMS dort auf 100 % — aber nur, wenn der Strom nach Verlusten und Verschleiß günstiger ist als der mittlere Preis der kommenden Stunden. Die Ladung zählt als Pflege-Volladung. Gilt für „Sonnen direkt“.",
+					"default": false,
+					"xs": 12,
+					"sm": 12,
+					"md": 6,
+					"lg": 6,
+					"xl": 6
+				},
 				"bat_backup_buffer_normal_pct": {
 					"type": "number",
 					"label": "Backup-Puffer im Normalbetrieb (%)",

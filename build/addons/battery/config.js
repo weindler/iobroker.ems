@@ -93,6 +93,7 @@ function batteryConfigFromAdapter(config) {
                 ? "evcc"
                 : "sonnen",
         gentleGridCharge: bool(c, "bat_gentle_grid_charge", true),
+        cheapTopOff: bool(c, "bat_cheap_topoff", false),
         backupBufferNormalPct: intIn(c, "bat_backup_buffer_normal_pct", 10, 10, 100),
         backupBufferStateId: str(c, "bat_backup_buffer_state"),
         evccModeSetStateId: str(c, "bat_evcc_mode_set_state").trim(),

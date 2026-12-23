@@ -42,8 +42,9 @@ exports.dailyPlanRevisionForTest = dailyPlanRevisionForTest;
 exports.unifiedPlanGenerationForTest = unifiedPlanGenerationForTest;
 exports.lastUnifiedPlanIdForTest = lastUnifiedPlanIdForTest;
 exports.runDailyPlanTick = runDailyPlanTick;
-const config_1 = require("../../policy/global/config");
-const config_2 = require("../../intent/config");
+const config_1 = require("../../learning/battery_runtime/config");
+const config_2 = require("../../policy/global/config");
+const config_3 = require("../../intent/config");
 const mode_policy_1 = require("../../planner/mode_policy");
 const battery_winter_config_1 = require("../../planner/battery_winter_config");
 const state_write_1 = require("../../policy/core/state_write");
@@ -56,7 +57,7 @@ const battery_consumers_1 = require("../../policy/battery_consumers");
 const battery_discharge_authority_1 = require("./battery_discharge_authority");
 const battery_opportunity_cost_1 = require("./battery_opportunity_cost");
 const battery_replace_cost_1 = require("./battery_replace_cost");
-const config_3 = require("../../statistics/config");
+const config_4 = require("../../statistics/config");
 const ensure_states_1 = require("../../learning/grid_balance_economics/ensure_states");
 const time_1 = require("../time");
 const constants_1 = require("../../learning/grid_balance_economics/constants");
@@ -115,7 +116,7 @@ const daily_plan_4 = require("../../addons/wallbox/runtime/daily_plan");
 const limits_1 = require("../../addons/battery/core/limits");
 const vehicle_presence_1 = require("../../learning/vehicle_presence");
 const vehicle_availability_1 = require("./unified/vehicle_availability");
-const config_4 = require("../../addons/wallbox/vehicle_map/config");
+const config_5 = require("../../addons/wallbox/vehicle_map/config");
 const lookup_1 = require("../../addons/wallbox/vehicle_map/lookup");
 const session_1 = require("../../learning/day_evaluation/session");
 const explain_1 = require("../../learning/day_evaluation/explain");
@@ -135,7 +136,7 @@ const execution_mode_1 = require("../../execution_mode");
 const atomic_write_1 = require("../../persistence/atomic_write");
 const path = __importStar(require("node:path"));
 const invalidate_addon_off_1 = require("./invalidate_addon_off");
-const config_5 = require("../../addons/battery/config");
+const config_6 = require("../../addons/battery/config");
 const intent_read_1 = require("../../addons/battery/runtime/intent_read");
 const passive_battery_energy_1 = require("./unified/passive_battery_energy");
 const block_a_learning_bridge_1 = require("./block_a_learning_bridge");
@@ -379,11 +380,11 @@ async function runDailyPlanTick(host, forecastPlan) {
      * nachgelagerten Learning Gate, exakt bisheriges Planner-Verhalten).
      */
     const blockALearning = await (0, block_a_learning_bridge_1.loadBlockALearningSnapshot)(host);
-    const adminCfg = (0, config_2.intentAdminConfigFromAdapter)(host.config);
+    const adminCfg = (0, config_3.intentAdminConfigFromAdapter)(host.config);
     const timezone = adminCfg.timezone || "Europe/Berlin";
     const globalModeRaw = (await readStr(host, "global_modes.active")) ?? "balanced";
     const modePolicy = (0, mode_policy_1.plannerModePolicyFromGlobalMode)(globalModeRaw);
-    const adminPolicy = (0, config_1.globalPolicyConfigFromAdapter)(host.config);
+    const adminPolicy = (0, config_2.globalPolicyConfigFromAdapter)(host.config);
     const effectivePolicy = await readEffectivePolicy(host);
     const energyPriority = policyStringArray(effectivePolicy, "energyPriority") ?? adminPolicy.energyPriority ?? [];
     const mutualRaw = effectivePolicy?.protection?.mutualExclusions?.value;
@@ -457,7 +458,7 @@ async function runDailyPlanTick(host, forecastPlan) {
         wallboxChargeHold: wallboxHold.hold,
         wallboxChargeHoldReasonDe: wallboxHold.reasonDe,
     });
-    const batCfgModes = (0, config_5.batteryConfigFromAdapter)(host.config);
+    const batCfgModes = (0, config_6.batteryConfigFromAdapter)(host.config);
     const batOperatingMode = (0, state_util_1.asNum)((await host.getStateAsync(ensure_states_3.BAT.telemetry.operatingMode))?.val);
     const batOwnershipActive = (await host.getStateAsync(ensure_states_3.BAT.runtime.ownershipActive))?.val === true;
     const passiveBatteryEnergy = (0, passive_battery_energy_1.resolvePassiveBatteryEnergyAvailable)({
@@ -572,7 +573,7 @@ async function runDailyPlanTick(host, forecastPlan) {
         ? measuredDischargeEta
         : Math.min(1, constants_1.ETA_PATH_FALLBACK / configuredChargeEta);
     // Admin-Feld ist optional ("leer = Verschleiß nicht bewerten"): leer darf die Netzlade-Planung nicht sperren.
-    const configuredWearCt = (0, config_3.statisticsConfigFromAdapter)(host.config).batteryWearCostCtPerKwh;
+    const configuredWearCt = (0, config_4.statisticsConfigFromAdapter)(host.config).batteryWearCostCtPerKwh;
     const batteryWearCtPerKwh = typeof configuredWearCt === "number" && Number.isFinite(configuredWearCt) && configuredWearCt > 0 ? configuredWearCt : 0;
     const feedInForReplace = (0, from_forecast_context_1.normalizeFeedInCtPerKwh)((0, state_util_1.asNum)((await host.getStateAsync("economics.config.feed_in_ct_per_kwh"))?.val));
     const replaceCost = (0, battery_replace_cost_1.evaluateBatteryReplaceCost)({
@@ -840,7 +841,7 @@ async function runDailyPlanTick(host, forecastPlan) {
     let presenceStore = await (0, vehicle_presence_1.loadOrEmptyVehiclePresenceStore)(presenceDir);
     const vehicleName = await readStr(host, ensure_evcc_states_1.WALLBOX_EVCC_STATES.vehicleName);
     const vehicleTitle = await readStr(host, ensure_evcc_states_1.WALLBOX_EVCC_STATES.vehicleTitle);
-    const mapEntry = (0, lookup_1.lookupVehicleMapEntry)((0, config_4.wallboxVehicleMapFromAdapter)(host.config).entries, vehicleName, vehicleTitle);
+    const mapEntry = (0, lookup_1.lookupVehicleMapEntry)((0, config_5.wallboxVehicleMapFromAdapter)(host.config).entries, vehicleName, vehicleTitle);
     // Ohne Map-Treffer: keine erfundene ID — Learning/Prediction aussetzen.
     const presenceVehicleKey = mapEntry?.evccVehicleId ?? null;
     if (wbConnected !== null && presenceVehicleKey) {
@@ -1113,9 +1114,14 @@ async function runDailyPlanTick(host, forecastPlan) {
                 batteryDischargeEfficiency: usableDischargeEta,
                 batteryWearCtPerKwh,
                 batteryGentleGridCharge: (() => {
-                    const bc = (0, config_5.batteryConfigFromAdapter)(host.config);
+                    const bc = (0, config_6.batteryConfigFromAdapter)(host.config);
                     return bc.controlPath === "direct" && bc.gentleGridCharge;
                 })(),
+                batteryCheapTopOff: (() => {
+                    const bc = (0, config_6.batteryConfigFromAdapter)(host.config);
+                    return bc.controlPath === "direct" && bc.cheapTopOff;
+                })(),
+                batteryTopoffIntervalDays: (0, config_1.batteryRuntimeConfigFromAdapter)(host.config).topoffIntervalDays,
                 roomTemps,
                 observedPvPowerW: livePvPowerW,
                 observedHouseLoadPowerW: liveHouseLoadW,
@@ -1436,6 +1442,7 @@ async function runDailyPlanTick(host, forecastPlan) {
                                 reasonDe: bridgeP.reasonDe,
                                 holdStartIso: bridgeP.holdStartIso,
                                 holdEndIso: bridgeP.holdEndIso,
+                                topOffFull: bridgeP.topOffFull ?? null,
                             }
                             : null,
                         controlPath: String(batPath ?? ""),

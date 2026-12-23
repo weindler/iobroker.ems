@@ -1,3 +1,4 @@
+import { batteryRuntimeConfigFromAdapter } from "../../learning/battery_runtime/config";
 import { globalPolicyConfigFromAdapter } from "../../policy/global/config";
 import type { PolicySnapshot } from "../../policy/core/types";
 import { intentAdminConfigFromAdapter } from "../../intent/config";
@@ -1243,6 +1244,11 @@ export async function runDailyPlanTick(
 					const bc = batteryConfigFromAdapter(host.config);
 					return bc.controlPath === "direct" && bc.gentleGridCharge;
 				})(),
+				batteryCheapTopOff: (() => {
+					const bc = batteryConfigFromAdapter(host.config);
+					return bc.controlPath === "direct" && bc.cheapTopOff;
+				})(),
+				batteryTopoffIntervalDays: batteryRuntimeConfigFromAdapter(host.config).topoffIntervalDays,
 				roomTemps,
 				observedPvPowerW: livePvPowerW,
 				observedHouseLoadPowerW: liveHouseLoadW,
@@ -1574,6 +1580,7 @@ export async function runDailyPlanTick(
 										reasonDe: bridgeP.reasonDe,
 										holdStartIso: bridgeP.holdStartIso,
 										holdEndIso: bridgeP.holdEndIso,
+										topOffFull: bridgeP.topOffFull ?? null,
 									}
 								: null,
 							controlPath: String(batPath ?? ""),

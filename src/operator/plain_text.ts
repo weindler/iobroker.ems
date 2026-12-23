@@ -193,6 +193,8 @@ export interface PlainTextInput {
 		holdStartIso?: string | null;
 		/** Halten (Entladung aussetzen) bis zu diesem Zeitpunkt. */
 		holdEndIso?: string | null;
+		/** Pflege-Volladung vorgezogen, weil der Strom besonders günstig ist. */
+		topOffFull?: { priceCt: number; effectiveCt: number; laterMedianCt: number } | null;
 	} | null;
 	/** Batterie wird gerade gehalten (Steuerung meldet „hold“). */
 	holdingNow?: boolean;
@@ -223,8 +225,12 @@ export function buildPlainTextDe(input: PlainTextInput): string {
 		if (g.usable && g.energyKwh > 0.05) {
 			const a = g.startIso ? dayHm(Date.parse(g.startIso), input.nowMs, tz) : null;
 			const b = g.endIso ? hm(Date.parse(g.endIso), tz) : null;
+			const when = `${de1(g.energyKwh)} kWh${a && b ? ` ${a}–${b} Uhr` : ""}`;
+			const t = g.topOffFull;
 			s.push(
-				`Netzladen geplant: ${de1(g.energyKwh)} kWh${a && b ? ` ${a}–${b} Uhr` : ""}${g.targetSocPct != null ? ` bis ${Math.round(g.targetSocPct)} %` : ""}, weil der Strom später teurer ist.`,
+				t
+					? `Pflege-Volladung vorgezogen: Netzladen ${when} auf 100 %, weil der Strom dann besonders günstig ist (Ø ${de1(t.priceCt)} ct, mit Verlusten und Verschleiß ${de1(t.effectiveCt)} ct, danach im Mittel ${de1(t.laterMedianCt)} ct).`
+					: `Netzladen geplant: ${when}${g.targetSocPct != null ? ` bis ${Math.round(g.targetSocPct)} %` : ""}, weil der Strom später teurer ist.`,
 			);
 		} else if (g.usable) {
 			s.push("Kein Netzladen nötig.");

@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Netzladung im Plan folgt je Viertelstunde der Rechnung, auch der Ladekurve „schonend“: Oben (ab 90 %) sind die Viertelstunden gedrosselt eingeplant, das Ladefenster stimmt damit mit der Wirklichkeit überein.
+- Vorgezogene Volladung: Auch der kleine Rest bis 100 % wird noch geladen (vorher hätte sie bei 98–99 % aufhören können und die Pflege-Volladung wäre nicht gezählt worden).
+
 - Neu (Admin → Batterie): „Volladung bei sehr günstigem Strom vorziehen“. Ist die Pflege-Volladung in der zweiten Hälfte des Top-Off-Intervalls, rechnet das EMS selbst: Ist die kommende Nacht der günstigste bekannte Preis bis zur Fälligkeit und ist der Strom nach Verlusten und Verschleiß günstiger als der mittlere Preis danach, lädt es dort auf 100 %. Die Ladung zählt als Pflege-Volladung; schonendes Netzladen gilt weiter.
 - Plan in Klartext und Batteriestrategie sagen ausdrücklich „Pflege-Volladung vorgezogen … auf 100 %, weil der Strom dann besonders günstig ist“ mit Preis, Preis nach Verlusten und mittlerem Preis danach.
 

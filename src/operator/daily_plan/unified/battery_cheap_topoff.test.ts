@@ -86,7 +86,7 @@ describe("Pflege-Volladung bei sehr günstigem Strom", () => {
 	});
 
 	it("Batterie schon voll: nichts zu tun", () => {
-		assert.equal(cheapTopOffCheck({ ...fixture(), socPct: 99.5 }), null);
+		assert.equal(cheapTopOffCheck({ ...fixture(), socPct: 100 }), null);
 	});
 
 	it("Ladekurve „schonend“ wird eingehalten (oben gedrosselt)", () => {
@@ -137,5 +137,41 @@ describe("Pflege-Volladung bei sehr günstigem Strom", () => {
 		const kwh = grid.reduce((n, a) => n + a.allocatedEnergyKwh, 0);
 		assert.ok(kwh > 0.9 * b!.gridEnergyKwh, `eingeplant ${kwh.toFixed(2)} von ${b!.gridEnergyKwh}`);
 		assert.ok(grid.every(a => a.slot.startIso >= b!.chargeStartIso! && a.slot.endIso <= b!.chargeEndIso!));
+	});
+
+	it("letzter Rest bis 100 % wird auch noch geladen (98,5 %)", () => {
+		const f = { ...fixture(), nowMs: Date.parse("2026-12-24T04:00:00Z"), socPct: 98.5 };
+		const d = planBatteryPriceBridge(f);
+		assert.ok(d.usable && d.topOffFull, d.reasonDe);
+		assert.equal(d.targetSocPct, 100);
+		assert.ok(d.gridEnergyKwh > 0.1 && d.gridEnergyKwh < 0.3, `Rest ${d.gridEnergyKwh}`);
+	});
+
+	it("ganzer Planer: Viertelstunden oben gedrosselt wie die Ladekurve", () => {
+		const f = fixture();
+		const base = golden002Input();
+		const slots = f.slots.map(s => ({ startIso: s.startIso, endIso: s.endIso }));
+		const plan = allocateUnifiedDayPlan({
+			...base,
+			time: { ...base.time, nowIso: new Date(f.nowMs).toISOString(), horizonStartIso: slots[0]!.startIso,
+				horizonEndIso: slots.at(-1)!.endIso, slots },
+			pv: { ...base.pv, slots: f.slots.map(s => ({ slot: { startIso: s.startIso, endIso: s.endIso },
+				energyKwh: s.pvKwh, forecastPowerW: s.pvKwh! * 4000, observedPowerW: null })) },
+			houseLoad: { ...base.houseLoad, slots: f.slots.map(s => ({ slot: { startIso: s.startIso, endIso: s.endIso },
+				energyKwh: s.houseKwh, forecastPowerW: s.houseKwh! * 4000, observedPowerW: null })) },
+			prices: { ...base.prices, source: "dynamic_tariff" as const,
+				slots: f.slots.filter(s => !s.forecast).map(s => ({ slot: { startIso: s.startIso, endIso: s.endIso },
+					importCtPerKwh: s.importCt, exportCtPerKwh: 8, gridImportAllowed: true })) },
+			battery: { ...base.battery, socPct: 28, usableCapacityKwh: 9.4, maxChargePowerW: 4200, minSocPct: 0, maxSocPct: 100,
+				nightReserveKwh: 2.5, wearCtPerKwh: 2, chargeEfficiency: 0.91, dischargeEfficiency: 0.91,
+				gentleGridCharge: true, cheapTopOff: { daysRemaining: 8, intervalDays: 20 },
+				requiredChargeEnergyKwh: null }, wallbox: null,
+		});
+		const grid = plan.allocations.filter(a => a.kind === "battery_charge" && a.energySource === "grid")
+			.sort((a, b) => a.slot.startIso.localeCompare(b.slot.startIso));
+		const small = grid.filter(a => a.allocatedEnergyKwh < 0.6);
+		assert.ok(small.length >= 2, `gedrosselte Viertelstunden: ${grid.map(a => a.allocatedEnergyKwh).join(", ")}`);
+		const total = grid.reduce((n, a) => n + a.allocatedEnergyKwh, 0);
+		assert.ok(Math.abs(total - plan.batteryPriceBridge!.gridEnergyKwh) < 0.05, `${total} vs ${plan.batteryPriceBridge!.gridEnergyKwh}`);
 	});
 });

@@ -1833,6 +1833,12 @@ function generateCandidatesForConsumer(input, state, consumer, slotIdx, wbPresen
             const alreadyGrid = allocations.filter(a => a.kind === "battery_charge" && a.energySource === "grid")
                 .reduce((sum, a) => sum + a.allocatedEnergyKwh, 0);
             take = Math.min(take, Math.max(0, state.priceBridge.gridEnergyKwh - alreadyGrid));
+            // Je Viertelstunde nicht mehr als die Rechnung vorsieht (Ladekurve „schonend“).
+            const planned = bridgeSlotGridKwh(state.priceBridge, slot.startIso);
+            if (planned !== null) {
+                const inSlot = allocatedInSlotKwh(allocations, consumer.consumerId, slot.startIso);
+                take = Math.min(take, Math.max(0, planned - inSlot));
+            }
         }
         if (take <= exports.EPS)
             continue;
@@ -2181,6 +2187,11 @@ function slotIndicesForConsumer(consumer, state, pvActive, allocations) {
                 continue;
             if (bridge && (slot.startMs < winStart || Date.parse(slot.endIso) > winEnd))
                 continue;
+            if (bridge) {
+                const planned = bridgeSlotGridKwh(bridge, slot.startIso);
+                if (planned !== null && allocatedInSlotKwh(allocations, consumer.consumerId, slot.startIso) + 0.005 >= planned)
+                    continue;
+            }
             if (consumer.slotAllowed && !consumer.slotAllowed(slot.startIso))
                 continue;
             if (consumer.maxPowerW !== null && consumer.maxPowerW > 0) {
@@ -2250,6 +2261,19 @@ function pickBestCandidate(input, state, weights, pvActive, allocations, wbPrese
         }
     }
     return best ? { candidate: best, score: bestScore } : null;
+}
+/**
+ * Netzladung, die die Preisrechnung für diese Viertelstunde vorsieht (kWh). 0 = dort keine Netzladung,
+ * null = keine Angabe je Viertelstunde (älterer Plan) — dann gilt nur das Ladefenster.
+ */
+function bridgeSlotGridKwh(bridge, startIso) {
+    const acts = bridge.slotActions;
+    if (!acts || acts.length === 0 || !acts.some(a => a.gridKwh !== undefined))
+        return null;
+    const a = acts.find(x => x.startIso === startIso);
+    if (!a)
+        return null;
+    return a.gridKwh ?? 0;
 }
 function runScoreBasedAllocation(input, slots, opts) {
     const weights = (0, optimize_weights_1.optimizeWeightsFromInput)(input);

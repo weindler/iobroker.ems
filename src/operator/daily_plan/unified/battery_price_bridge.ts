@@ -41,6 +41,8 @@ export type PriceBridgeSlotAction = {
 	endIso: string;
 	/** grid_charge = aus dem Netz laden, hold = nicht entladen, normal = Eigenverbrauch (PV laden / ins Haus entladen). */
 	action: "grid_charge" | "hold" | "normal";
+	/** Geplante Netzladung dieser Viertelstunde (kWh, Eingang) — folgt der Ladekurve. */
+	gridKwh?: number;
 };
 
 export type PriceBridgeDecision = {
@@ -127,7 +129,7 @@ export function cheapTopOffCheck(input: PriceBridgeInput): CheapTopOff | null {
 	const t = input.cheapTopOff;
 	if (!t || t.daysRemaining == null || t.intervalDays == null || !(t.intervalDays > 0)) return null;
 	if (t.daysRemaining > t.intervalDays / 2) return null;
-	if (input.socPct == null || input.socPct >= 99 || input.maxSocPct == null || input.maxSocPct < 100) return null;
+	if (input.socPct == null || input.socPct >= 99.95 || input.maxSocPct == null || input.maxSocPct < 100) return null;
 	const etaC = input.chargeEfficiency, etaD = input.dischargeEfficiency, wear = input.wearCtPerKwh;
 	if (etaC == null || etaD == null || !(etaC > 0) || !(etaD > 0) || wear == null) return null;
 	const slots = input.slots.filter(s => Date.parse(s.endIso) > input.nowMs);
@@ -357,13 +359,15 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 		action: flows[i]!.gridPart >= GRID_SLOT_MIN_KWH
 			? (first >= 0 && i >= first && i <= last ? "grid_charge" : "hold")
 			: holdSlot(i) ? "hold" : "normal",
+		...(flows[i]!.gridPart >= GRID_SLOT_MIN_KWH ? { gridKwh: Math.round(flows[i]!.gridPart * 1000) / 1000 } : {}),
 	}));
 	let holdFrom = -1, holdTo = -1;
 	for (let i = first >= 0 ? last + 1 : 0; i < nSlots; i++) {
 		if (holdSlot(i)) { if (holdFrom < 0) holdFrom = i; holdTo = i; }
 		else if (holdFrom >= 0) break;
 	}
-	const hasCharge = first >= 0 && gridKwh >= MIN_GRID_CHARGE_KWH;
+	// Volladung: auch der kleine Rest bis 100 % (Ladekurve oben gedrosselt) zählt, sonst bliebe sie bei 98–99 % stehen.
+	const hasCharge = first >= 0 && gridKwh >= (topOff ? GRID_SLOT_MIN_KWH : MIN_GRID_CHARGE_KWH);
 	const hasHold = slotActions.some((a) => a.action === "hold");
 	// Die Rechnung hat mit Netzladung geplant, die wir nicht ausführen → ohne Netz neu rechnen.
 	const chargeRejected = gridKwhAll > 0 && (!hasCharge || benefitCt < MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh || benefitCt < MIN_BENEFIT_CT);

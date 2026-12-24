@@ -238,6 +238,7 @@ body{font-family:system-ui,sans-serif;background:#161b22;color:#e6edf3;padding:4
 	.ems-system-gauge{grid-template-columns:1fr}
 }
 @media (max-width:560px){.ems-tiles{grid-template-columns:1fr}}
+.ems-tap-tip{position:fixed;z-index:9999;max-width:min(92vw,360px);background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none;white-space:normal}
 </style>
 </head>
 <body>
@@ -304,6 +305,42 @@ body{font-family:system-ui,sans-serif;background:#161b22;color:#e6edf3;padding:4
 <script>
 (function(){
 "use strict";
+/*
+ * Touch (Handy/Tablet): Die Grafik-Hinweise stehen als SVG-<title> in den Flächen — die zeigt der Browser nur
+ * beim Darüberfahren mit der Maus. Antippen oder mit dem Finger über die Grafik wischen zeigt denselben Text
+ * in einem kleinen Kasten. Antippen außerhalb blendet ihn aus.
+ */
+(function(){
+	var tip=null,hideT=0;
+	function titleOf(el){
+		for(var n=el,i=0;n&&i<4;n=n.parentNode,i++){
+			if(!n.querySelector)break;
+			if(n.namespaceURI==="http://www.w3.org/2000/svg"&&n.tagName!=="svg"){
+				for(var c=n.firstChild;c;c=c.nextSibling)if(c.nodeName==="title"&&c.textContent)return c.textContent;
+			}
+		}
+		return "";
+	}
+	function show(text,x,y){
+		if(!tip){tip=document.createElement("div");tip.className="ems-tap-tip";document.body.appendChild(tip);}
+		tip.textContent=text;tip.style.display="block";
+		var w=tip.offsetWidth,h=tip.offsetHeight,vw=window.innerWidth||360;
+		var left=Math.max(6,Math.min(vw-w-6,x-w/2)),top=y-h-14;
+		if(top<6)top=y+18;
+		tip.style.left=left+"px";tip.style.top=top+"px";
+		clearTimeout(hideT);hideT=setTimeout(hide,6000);
+	}
+	function hide(){if(tip)tip.style.display="none";}
+	function at(x,y){
+		var el=document.elementFromPoint?document.elementFromPoint(x,y):null;
+		var t=el?titleOf(el):"";
+		if(t)show(t,x,y);else hide();
+	}
+	try{
+		document.addEventListener("touchstart",function(e){var p=e.touches&&e.touches[0];if(p)at(p.clientX,p.clientY);},{passive:true});
+		document.addEventListener("touchmove",function(e){var p=e.touches&&e.touches[0];if(p&&tip&&tip.style.display==="block")at(p.clientX,p.clientY);},{passive:true});
+	}catch(err){}
+})();
 var params=new URLSearchParams(window.location.search);
 var INST=params.get("inst")||"%%EMS_INSTANCE%%";
 if(INST.indexOf("%%")===0)INST="ems.0";

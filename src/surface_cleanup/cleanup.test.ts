@@ -493,3 +493,13 @@ describe("dynamic surface ensure + cleanup", () => {
 		for (const id of ids) assert.equal(host.objects.has(id), true, `${id} must survive cleanup`);
 	});
 });
+
+import { BATTERY_PUBLIC_STATE_IDS as BATTERY_PUBLIC_IDS_ALL } from "../addons/battery/ensure_states";
+import { isAllowlistedCleanupRelativeId as isPurged } from "./allowlist";
+
+describe("Aufräumen löscht keine öffentlichen Batterie-Datenpunkte (Fall 24.12.: price_topoff_until_iso)", () => {
+	it("jeder öffentliche Batterie-Datenpunkt bleibt", () => {
+		const purged = [...BATTERY_PUBLIC_IDS_ALL].filter((id) => isPurged(id));
+		assert.deepEqual(purged, []);
+	});
+});

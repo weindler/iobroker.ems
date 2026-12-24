@@ -389,3 +389,11 @@ class FakeCleanupHost {
             strict_1.default.equal(host.objects.has(id), true, `${id} must survive cleanup`);
     });
 });
+const ensure_states_1 = require("../addons/battery/ensure_states");
+const allowlist_1 = require("./allowlist");
+(0, node_test_1.describe)("Aufräumen löscht keine öffentlichen Batterie-Datenpunkte (Fall 24.12.: price_topoff_until_iso)", () => {
+    (0, node_test_1.it)("jeder öffentliche Batterie-Datenpunkt bleibt", () => {
+        const purged = [...ensure_states_1.BATTERY_PUBLIC_STATE_IDS].filter((id) => (0, allowlist_1.isAllowlistedCleanupRelativeId)(id));
+        strict_1.default.deepEqual(purged, []);
+    });
+});

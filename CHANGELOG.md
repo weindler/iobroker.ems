@@ -8,6 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Datenpunkt `addons.battery.runtime.price_topoff_until_iso` wurde beim Start vom Aufräumen gelöscht (Warnung „has no existing object“). Er bleibt jetzt; ein neuer Test stellt sicher, dass das Aufräumen keinen öffentlichen Batterie-Datenpunkt löscht.
+
 - Halten zur vollen Viertelstunde zuverlässig: Der Plan entsteht bis zu 90 s vor Viertelbeginn; die Steuerung las um Viertelbeginn evtl. noch „nicht halten“ (Fall 24.12., 05:00:03: Eigenverbrauch, Puffer 10 % → Entladen bei 16 ct). Halten der nächsten Viertelstunde gilt jetzt schon bis zu 2 Minuten vorher.
 - Viertelstunden-Sperre gegen Flattern greift nicht mehr direkt nach dem Ende einer Ladung: „halten“ darf in derselben Viertelstunde auf ein falsches „normal“ folgen (vorher erst 05:15).
 

@@ -91,6 +91,8 @@ let gridBalanceOwnsSetpoint = false;
 let gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
 /** Plan-Modus (Halten/Normal) je Viertelstunde eingerastet. */
 let directPlanLatch = null;
+/** Pflege-Volladung läuft (durchladen bis 100 %). */
+let directTopOffLatched = false;
 let gbKeepaliveTimer = null;
 const DAILY_PLAN_TRIGGER_IDS = new Set([
     states_2.DAILY_PLAN_STATE_IDS.revision,
@@ -830,13 +832,28 @@ async function controlTickInner(host) {
         let mode = "normal";
         let reasonDe;
         let evChargeShareLimited = false;
+        const planWantsCharge = (0, evcc_output_1.decideEvccBatteryMode)({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: (0, direct_run_1.directLastMode)() === "charge" }).mode === "charge";
+        const topOff = (0, direct_output_1.topOffChargeThrough)({
+            untilIso: (await readRelString(host, ensure_states_1.BAT.runtime.priceTopOffUntilIso)) ?? null,
+            planFresh: freshPricePlan,
+            nowMs,
+            socPct: soc,
+            planWantsCharge,
+            latched: directTopOffLatched,
+        });
+        directTopOffLatched = topOff.latched;
         if (manual.charge) {
             mode = "charge";
             reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
             directPlanLatch = null;
         }
+        else if (topOff.charge && !evHold) {
+            directPlanLatch = null;
+            mode = "charge";
+            reasonDe = topOff.reasonDe;
+        }
         else if ((evHold || (0, direct_output_1.planHoldReasonDe)({ constraintHoldFresh: holdSignals.constraintHoldFresh, evChargeHold, holdPlanned: holdSignals.holdPlanned }) !== null) &&
-            (0, evcc_output_1.decideEvccBatteryMode)({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: (0, direct_run_1.directLastMode)() === "charge" }).mode === "charge") {
+            (planWantsCharge || topOff.charge)) {
             // Auto lädt/wartet UND der Plan will die Batterie aus dem Netz laden: beides gleichzeitig.
             // Hold sperrt nur das Entladen — Laden bleibt erlaubt (Leistung begrenzt durch Hausanschluss).
             directPlanLatch = null;

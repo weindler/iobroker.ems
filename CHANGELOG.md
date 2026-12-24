@@ -8,6 +8,13 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Pflege-Volladung lädt ohne Unterbrechung: Ab der ersten geplanten Ladeviertelstunde lädt die Steuerung durch, bis das BMS 100 % meldet — auch wenn es lange bei 99 % ausgleicht. Vorher legte die Rechnung den Rest in eine spätere billigere Viertelstunde; in der Pause entlud die Batterie bei 16 ct (Fall 24.12., 05:00–05:25).
+- Rest bis 100 %: Steht die Batterie bei 98–99 %, lädt das EMS weiter, solange der Strom jetzt noch günstig ist — auch wenn die Prognose später eine noch günstigere Nacht zeigt.
+- Netzladung ohne Lücken: Ladeviertelstunden, die nur um Zehntel-Cent teurer sind, werden nicht mehr ausgelassen (Fall 24.12., 03:30–03:45); die Ladung beginnt nicht mehr Viertelstunde für Viertelstunde später.
+- Ladestand-Verlauf (Klartext „zum Tagesende“, Grafik) folgt jetzt der Preisrechnung, die auch steuert (vorher „27 % → 27 %“, obwohl die Batterie entlud).
+- Batteriefeld: Nach Sonnenuntergang steht die Prognose für morgen („Morgen voraussichtlich … % bei PV-Ende“) statt „keine belastbare Prognose“.
+- Neuer Test: spielt die Nacht Viertelstunde für Viertelstunde durch (Planung, Steuerung, Ladekurve, BMS bis 110 min bei 99 %).
+
 - Vorgezogene Volladung: Die Batterie soll eine Stunde vor Ende des günstigen Fensters voll sein. So hat das BMS Zeit, bei 99 % die Zellen auszugleichen, bevor es 100 % meldet — und das noch zum günstigen Preis.
 - Schonendes Netzladen genauer gerechnet: Die Drosselung zählt nach dem Ladestand in der Mitte jeder Viertelstunde, nicht am Anfang. Die geplante Ladezeit stimmt damit besser mit der Wirklichkeit überein (oben gedrosselte Viertelstunden).
 

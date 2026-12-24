@@ -1048,6 +1048,7 @@ async function runDailyPlanTick(host, forecastPlan) {
             // Nur mit frischem Plan (Viertelstunden-Takt ⇒ höchstens ~15 Min alt); sonst läuft der Heartbeat aus.
             if (lastUnifiedPlan?.batteryPriceBridge && lastReplanAtMs != null && now.getTime() - lastReplanAtMs < 30 * 60_000) {
                 await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, (0, battery_price_bridge_1.priceHoldUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
+                await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, (0, battery_price_bridge_1.priceTopOffUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
                 await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
             }
         }
@@ -1502,6 +1503,7 @@ async function runDailyPlanTick(host, forecastPlan) {
             host.log?.warn?.(`unified day replan failed — assess rest safety: ${String(e)}`);
             await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, "");
             await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceTargetSocPct, null);
+            await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, "");
             const disposition = (0, replan_failure_1.assessUnifiedReplanFailure)({
                 nowMs: now.getTime(),
                 lastUnifiedPlan,
@@ -1547,6 +1549,7 @@ async function runDailyPlanTick(host, forecastPlan) {
         // Halten folgt der Viertelstunden-Entscheidung der Preisrechnung (nicht einem einzigen Fenster).
         const holdUntil = (0, battery_price_bridge_1.priceHoldUntilIso)(bridgeHold, now.getTime());
         await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, holdUntil);
+        await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, (0, battery_price_bridge_1.priceTopOffUntilIso)(bridgeHold, now.getTime()));
         await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceTargetSocPct, bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);
         await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
         await (0, state_write_1.setStateIfChanged)(host, states_1.DAILY_PLAN_STATE_IDS.status, plan.status);

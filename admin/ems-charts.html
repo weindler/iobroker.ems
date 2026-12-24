@@ -3325,10 +3325,13 @@ function quarterPricesHtml(slots){
 	return '<div class="ems-price-quarters">'+selected.map(function(s){var p=num(s.priceCtPerKwh),current=Date.parse(s.startIso)<=now;return '<span style="color:'+visPriceBandFill(visPriceBand(p,lo,hi))+'">'+esc((current?'Jetzt · ':'')+fmtTime(s.startIso)+'–'+fmtTime(s.endIso)+' '+(p===null?'Preis fehlt':p.toFixed(1).replace('.',',')+' ct/kWh'))+'</span>';}).join('')+'</div>';
 }
 function batteryForecastNote(){
-	var o=operatorOutlook(),day=o&&o.days&&o.days[0],b=day&&day.battery;
-	if(!b||!b.pvCoverageKnown||b.socAtPvEndPct==null||!b.pvEndIso||Date.parse(b.pvEndIso)<=Date.now())return 'Noch keine belastbare Prognose für den Ladezustand bei PV-Ende verfügbar.';
-	var grid=(day.allocations||[]).some(function(a){return a.kind==='battery_charge'&&a.energySource==='grid'&&a.energyKwh>0.01;});
-	return 'Voraussichtlich '+Math.round(b.socAtPvEndPct)+' % bei PV-Ende um '+fmtTime(b.pvEndIso)+'. '+(grid?'Netzladung ist eingeplant.':'Keine Netzladung eingeplant; PV-Überschuss nach den übrigen Verbrauchern wird berücksichtigt.');
+	var o=operatorOutlook(),days=(o&&o.days)||[],now=Date.now(),i,day=null,idx=-1;
+	// Nach Sonnenuntergang: nächstes PV-Ende (morgen) statt „keine Prognose“.
+	for(i=0;i<days.length&&i<3;i++){var bb=days[i]&&days[i].battery;if(bb&&bb.pvCoverageKnown&&bb.socAtPvEndPct!=null&&bb.pvEndIso&&Date.parse(bb.pvEndIso)>now){day=days[i];idx=i;break;}}
+	if(!day)return 'Noch keine belastbare Prognose für den Ladezustand bei PV-Ende verfügbar.';
+	var b=day.battery,grid=false;
+	for(i=0;i<=idx;i++)(days[i].allocations||[]).forEach(function(a){if(a.kind==='battery_charge'&&a.energySource==='grid'&&a.energyKwh>0.01&&(!a.lastEndIso||Date.parse(a.lastEndIso)>now))grid=true;});
+	return (idx>0?'Morgen voraussichtlich ':'Voraussichtlich ')+Math.round(b.socAtPvEndPct)+' % bei PV-Ende um '+fmtTime(b.pvEndIso)+'. '+(grid?'Netzladung ist eingeplant.':'Keine Netzladung eingeplant; PV-Überschuss nach den übrigen Verbrauchern wird berücksichtigt.');
 }
 
 function renderLegacyStack(){

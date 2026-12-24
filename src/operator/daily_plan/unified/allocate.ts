@@ -7,6 +7,7 @@
  * gemeinsame One-Plan-Bilanzschicht gegen Golden/ALLOC-Tests.
  */
 
+import type { PriceBridgeDecision } from "./battery_price_bridge";
 import { operatorQuality } from "../../quality";
 import { localDateKeyInTimezone } from "../../time";
 import type {
@@ -114,6 +115,33 @@ function buildBatteryTrajectory(
 		});
 	}
 	return traj;
+}
+
+/**
+ * Ladestand-Verlauf an die Preisrechnung angleichen: Sie steuert die Batterie (halten, entladen, Netzladen)
+ * und rechnet das Entladen ins Haus richtig mit; die einfache Bilanz oben hielt die Reserve fest
+ * (Fall 23.12.: „27 % → 27 % zum Tagesende“, obwohl die Batterie entlud). Danach geht es mit der
+ * einfachen Bilanz weiter, verschoben auf den Endstand der Rechnung.
+ */
+export function alignTrajectoryWithPriceBridge(
+	traj: UnifiedBatteryTrajectoryPoint[],
+	bridge: PriceBridgeDecision | null | undefined,
+): UnifiedBatteryTrajectoryPoint[] {
+	const acts = bridge?.usable ? bridge.slotActions : undefined;
+	if (!acts || acts.length === 0) return traj;
+	const bySlot = new Map<string, number>();
+	for (const a of acts) if (typeof a.socEndPct === "number" && Number.isFinite(a.socEndPct)) bySlot.set(a.startIso, a.socEndPct);
+	if (bySlot.size === 0) return traj;
+	let shift: number | null = null;
+	return traj.map((p) => {
+		const b = bySlot.get(p.slotStartIso);
+		if (b !== undefined) {
+			shift = p.socPct == null ? null : b - p.socPct;
+			return { ...p, socPct: round3(b) };
+		}
+		if (shift == null || p.socPct == null) return p;
+		return { ...p, socPct: round3(Math.max(0, Math.min(100, p.socPct + shift))) };
+	});
 }
 
 export type AllocateUnifiedOptions = {
@@ -312,7 +340,10 @@ export function allocateUnifiedDayPlan(
 	if (exportValueUnknown) exportValueCt = null;
 
 	const traj = batteryKnown
-		? buildBatteryTrajectory(trimmed, slots, allocations, startSocKwh, capacity, reserveKwh)
+		? alignTrajectoryWithPriceBridge(
+				buildBatteryTrajectory(trimmed, slots, allocations, startSocKwh, capacity, reserveKwh),
+				batteryPriceBridge,
+			)
 		: [];
 
 	const confPct = trimmed.pv.uncertainty.confidencePct;

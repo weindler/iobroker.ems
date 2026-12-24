@@ -8,6 +8,7 @@
  * gemeinsame One-Plan-Bilanzschicht gegen Golden/ALLOC-Tests.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.alignTrajectoryWithPriceBridge = alignTrajectoryWithPriceBridge;
 exports.trimUnifiedInputToRemainingHorizon = trimUnifiedInputToRemainingHorizon;
 exports.allocateUnifiedDayPlan = allocateUnifiedDayPlan;
 const quality_1 = require("../../quality");
@@ -87,6 +88,34 @@ function buildBatteryTrajectory(input, slots, allocations, startSocKwh, capacity
         });
     }
     return traj;
+}
+/**
+ * Ladestand-Verlauf an die Preisrechnung angleichen: Sie steuert die Batterie (halten, entladen, Netzladen)
+ * und rechnet das Entladen ins Haus richtig mit; die einfache Bilanz oben hielt die Reserve fest
+ * (Fall 23.12.: „27 % → 27 % zum Tagesende“, obwohl die Batterie entlud). Danach geht es mit der
+ * einfachen Bilanz weiter, verschoben auf den Endstand der Rechnung.
+ */
+function alignTrajectoryWithPriceBridge(traj, bridge) {
+    const acts = bridge?.usable ? bridge.slotActions : undefined;
+    if (!acts || acts.length === 0)
+        return traj;
+    const bySlot = new Map();
+    for (const a of acts)
+        if (typeof a.socEndPct === "number" && Number.isFinite(a.socEndPct))
+            bySlot.set(a.startIso, a.socEndPct);
+    if (bySlot.size === 0)
+        return traj;
+    let shift = null;
+    return traj.map((p) => {
+        const b = bySlot.get(p.slotStartIso);
+        if (b !== undefined) {
+            shift = p.socPct == null ? null : b - p.socPct;
+            return { ...p, socPct: round3(b) };
+        }
+        if (shift == null || p.socPct == null)
+            return p;
+        return { ...p, socPct: round3(Math.max(0, Math.min(100, p.socPct + shift))) };
+    });
 }
 /** Nur Slots mit end > now — Rest-des-Tages-Horizon. */
 function trimUnifiedInputToRemainingHorizon(input, nowMs) {
@@ -236,7 +265,7 @@ function allocateUnifiedDayPlan(input, opts) {
     if (exportValueUnknown)
         exportValueCt = null;
     const traj = batteryKnown
-        ? buildBatteryTrajectory(trimmed, slots, allocations, startSocKwh, capacity, reserveKwh)
+        ? alignTrajectoryWithPriceBridge(buildBatteryTrajectory(trimmed, slots, allocations, startSocKwh, capacity, reserveKwh), batteryPriceBridge)
         : [];
     const confPct = trimmed.pv.uncertainty.confidencePct;
     const degraded = trimmed.pv.uncertainty.status !== "valid" ||

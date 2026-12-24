@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CHEAP_TOPOFF_BALANCE_SLOTS = exports.CHEAP_TOPOFF_WINDOW_CT = exports.GRID_SLOT_MIN_KWH = exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
+exports.CHEAP_TOPOFF_FINISH_SOC_PCT = exports.CHEAP_TOPOFF_BALANCE_SLOTS = exports.CHEAP_TOPOFF_WINDOW_CT = exports.GRID_SLOT_MIN_KWH = exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
 exports.planBatteryPriceBridge = planBatteryPriceBridge;
 exports.cheapTopOffCheck = cheapTopOffCheck;
+exports.priceTopOffUntilIso = priceTopOffUntilIso;
 exports.priceHoldUntilIso = priceHoldUntilIso;
 /** Preisbrücke aus bekannten Viertelstunden. Keine Gerätebefehle. */
 const direct_output_1 = require("../../../addons/battery/direct_output");
@@ -55,6 +56,10 @@ exports.CHEAP_TOPOFF_WINDOW_CT = 1.5;
 exports.CHEAP_TOPOFF_BALANCE_SLOTS = 4;
 /** Ladefenster für die vorgezogene Volladung muss innerhalb dieser Zeit beginnen. */
 const CHEAP_TOPOFF_START_WITHIN_MS = 24 * 3_600_000;
+/** Ab diesem Ladestand gilt eine laufende Volladung als „Rest bis 100 %“ (BMS-Ausgleich). */
+exports.CHEAP_TOPOFF_FINISH_SOC_PCT = 98;
+/** Rest bis 100 %: höchstens so viele Viertelstunden je Planung im Voraus, Preis höchstens so viel über dem jetzigen. */
+const CHEAP_TOPOFF_FINISH_MAX_SLOTS = 8;
 function median(v) {
     const a = [...v].sort((x, y) => x - y);
     const m = Math.floor(a.length / 2);
@@ -69,6 +74,73 @@ function median(v) {
  * Rückgabe: Index (im veröffentlichten Planfenster) nach dem die Batterie voll sein soll.
  */
 function cheapTopOffCheck(input) {
+    const regular = cheapTopOffRegular(input);
+    if (regular)
+        return regular;
+    return cheapTopOffFinishing(input);
+}
+/** Gemeinsame Vorbedingungen und das veröffentlichte Planfenster. */
+function topOffBase(input) {
+    const t = input.cheapTopOff;
+    if (!t || t.daysRemaining == null || t.intervalDays == null || !(t.intervalDays > 0))
+        return null;
+    if (t.daysRemaining > t.intervalDays / 2)
+        return null;
+    if (input.socPct == null || input.socPct >= 99.95 || input.maxSocPct == null || input.maxSocPct < 100)
+        return null;
+    const etaC = input.chargeEfficiency, etaD = input.dischargeEfficiency, wear = input.wearCtPerKwh;
+    if (etaC == null || etaD == null || !(etaC > 0) || !(etaD > 0) || wear == null)
+        return null;
+    const slots = input.slots.filter(s => Date.parse(s.endIso) > input.nowMs);
+    const pricedEnd = slots.findIndex(s => s.importCt == null || !Number.isFinite(s.importCt));
+    const plan = slots.slice(0, pricedEnd < 0 ? slots.length : pricedEnd);
+    if (plan.filter(s => !s.forecast).length < 4)
+        return null;
+    return { plan, etaC, etaD, wear, daysRemaining: t.daysRemaining };
+}
+function laterMedianAfter(plan, b) {
+    const laterEnd = Date.parse(plan[b].endIso) + 24 * 3_600_000;
+    const later = plan.slice(b + 1).filter(s => Date.parse(s.startIso) < laterEnd).map(s => s.importCt);
+    return later.length < 8 ? null : median(later);
+}
+/**
+ * Rest bis 100 %: Die Batterie steht schon bei 98–99 % (BMS gleicht die Zellen aus). Weiterladen,
+ * solange der Strom jetzt noch günstig ist — egal ob später irgendwann noch günstiger.
+ */
+function cheapTopOffFinishing(input) {
+    if (input.socPct == null || input.socPct < exports.CHEAP_TOPOFF_FINISH_SOC_PCT)
+        return null;
+    const base = topOffBase(input);
+    if (!base)
+        return null;
+    const { plan, etaC, etaD, wear } = base;
+    const s0 = plan[0];
+    if (!s0 || s0.forecast || !s0.gridAllowed)
+        return null;
+    const p0 = s0.importCt;
+    let b = 0;
+    while (b + 1 < plan.length && b + 1 < CHEAP_TOPOFF_FINISH_MAX_SLOTS) {
+        const n = plan[b + 1];
+        if (n.forecast || !n.gridAllowed || n.importCt > p0 + exports.CHEAP_TOPOFF_WINDOW_CT + 1e-9)
+            break;
+        b++;
+    }
+    const avg = plan.slice(0, b + 1).reduce((x, s) => x + s.importCt, 0) / (b + 1);
+    const effectiveCt = avg / (etaC * etaD) + wear;
+    const laterMedianCt = laterMedianAfter(plan, b);
+    if (laterMedianCt == null || effectiveCt > laterMedianCt)
+        return null;
+    return {
+        fullByIndex: b,
+        untilIndex: b,
+        windowStartIndex: 0,
+        finishing: true,
+        priceCt: Math.round(avg * 10) / 10,
+        effectiveCt: Math.round(effectiveCt * 10) / 10,
+        laterMedianCt: Math.round(laterMedianCt * 10) / 10,
+    };
+}
+function cheapTopOffRegular(input) {
     const t = input.cheapTopOff;
     if (!t || t.daysRemaining == null || t.intervalDays == null || !(t.intervalDays > 0))
         return null;
@@ -119,18 +191,16 @@ function cheapTopOffCheck(input) {
     }
     const windowAvg = plan.slice(a, b + 1).reduce((x, s) => x + s.importCt, 0) / (b - a + 1);
     const effectiveCt = windowAvg / (etaC * etaD) + wear;
-    const laterEnd = Date.parse(plan[b].endIso) + 24 * 3_600_000;
-    const later = plan.slice(b + 1).filter(s => Date.parse(s.startIso) < laterEnd).map(s => s.importCt);
-    if (later.length < 8)
-        return null;
-    const laterMedianCt = median(later);
-    if (effectiveCt > laterMedianCt)
+    const laterMedianCt = laterMedianAfter(plan, b);
+    if (laterMedianCt == null || effectiveCt > laterMedianCt)
         return null;
     // Das BMS steht vor 100 % oft eine Weile auf 99 % (Zellausgleich): voll sein soll sie eine Stunde
     // vor Ende des günstigen Fensters, wenn das Fenster lang genug ist.
     const fullByIndex = b - exports.CHEAP_TOPOFF_BALANCE_SLOTS >= a + 3 ? b - exports.CHEAP_TOPOFF_BALANCE_SLOTS : b;
     return {
         fullByIndex,
+        untilIndex: b,
+        finishing: false,
         windowStartIndex: a,
         priceCt: Math.round(windowAvg * 10) / 10,
         effectiveCt: Math.round(effectiveCt * 10) / 10,
@@ -284,6 +354,72 @@ function planBridgeCore(input, allowGrid, topOff) {
     const flows = [];
     for (let i = 0; i < nSlots; i++)
         flows.push(slotCost(i, (path[i + 1] - path[i]) * step, path[i]).flow);
+    /*
+     * Ladung ohne Unterbrechung: Die Rechnung legt Netzladung in die billigsten Viertelstunden — bei
+     * Preisunterschieden von Zehntel-Cent entstehen Lücken (Fall 24.12.: 03:30 ausgelassen). Netzladungen,
+     * die höchstens zwei Viertelstunden auseinanderliegen, werden zu einem Block ab der ersten Ladeviertelstunde
+     * zusammengeschoben (volle Leistung nach Ladekurve), wenn das kaum etwas kostet.
+     */
+    {
+        const isGrid = (i) => flows[i].gridPart >= exports.GRID_SLOT_MIN_KWH;
+        let f = -1;
+        for (let i = 0; i < nSlots; i++)
+            if (isGrid(i)) {
+                f = i;
+                break;
+            }
+        let l = f;
+        if (f >= 0)
+            for (let i = f + 1; i < nSlots && i - l <= 3; i++)
+                if (isGrid(i))
+                    l = i;
+        /*
+         * Beginnt die Ladung erst in ein paar Viertelstunden (billigere um Zehntel-Cent), wird zuerst versucht,
+         * gleich jetzt anzufangen — sonst verschiebt jede Neuplanung den Beginn um eine Viertelstunde
+         * (laden, halten, laden, halten …).
+         */
+        const startNowOk = f > 0 && f <= 4 && plan[0].importCt <= plan[f].importCt + 0.5 + 1e-9;
+        const starts = startNowOk ? [0, f] : f >= 0 ? [f] : [];
+        for (const f0 of starts) {
+            const f = f0;
+            if (!plan[f].gridAllowed || plan[f].forecast)
+                continue;
+            const target = path[l + 1];
+            const newPath = path.slice();
+            let ok = true, oldCost = 0, newCost = 0;
+            for (let i = f; i <= l; i++) {
+                const k = newPath[i];
+                let chosen = null;
+                for (let k2 = Math.min(target, k + Math.floor(cMaxKwh * etaC / step + eps)); k2 >= k; k2--) {
+                    const sc = slotCost(i, (k2 - k) * step, k);
+                    if (sc) {
+                        chosen = { k2, cost: sc.cost };
+                        break;
+                    }
+                }
+                if (!chosen) {
+                    ok = false;
+                    break;
+                }
+                newPath[i + 1] = chosen.k2;
+                newCost += chosen.cost;
+                oldCost += slotCost(i, (path[i + 1] - path[i]) * step, path[i]).cost;
+            }
+            let gridIn = 0;
+            for (let i = f; i <= l; i++)
+                gridIn += flows[i].gridPart;
+            const delta = newCost - oldCost;
+            const tolerated = topOff ? Infinity : 1 + 0.3 * gridIn;
+            if (ok && newPath[l + 1] === target && delta <= tolerated) {
+                for (let i = f; i <= l; i++) {
+                    path[i + 1] = newPath[i + 1];
+                    flows[i] = slotCost(i, (path[i + 1] - path[i]) * step, path[i]).flow;
+                }
+                bestCost += delta;
+                break;
+            }
+        }
+    }
     // Vergleich: reine Eigenverbrauchsregelung (PV-Überschuss laden, Defizit entladen, nie halten oder Netz laden).
     let kB = k0, baseCost = 0;
     for (let i = 0; i < nSlots; i++) {
@@ -354,6 +490,7 @@ function planBridgeCore(input, allowGrid, topOff) {
             ? (first >= 0 && i >= first && i <= last ? "grid_charge" : "hold")
             : holdSlot(i) ? "hold" : "normal",
         ...(flows[i].gridPart >= exports.GRID_SLOT_MIN_KWH ? { gridKwh: Math.round(flows[i].gridPart * 1000) / 1000 } : {}),
+        socEndPct: Math.round(((eMin + path[i + 1] * step) / cap) * 1000) / 10,
     }));
     let holdFrom = -1, holdTo = -1;
     for (let i = first >= 0 ? last + 1 : 0; i < nSlots; i++) {
@@ -397,9 +534,28 @@ function planBridgeCore(input, allowGrid, topOff) {
         peakStartIso: useFrom >= 0 ? plan[useFrom].startIso : (holdTo >= 0 ? plan[holdTo].endIso : plan[nSlots - 1].endIso),
         holdStartIso: holdFrom >= 0 ? plan[holdFrom].startIso : null,
         holdEndIso: holdFrom >= 0 ? plan[holdTo].endIso : null,
-        topOffFull: topOff ? { priceCt: topOff.priceCt, effectiveCt: topOff.effectiveCt, laterMedianCt: topOff.laterMedianCt } : null,
-        reasonDe: `${topOff ? `Pflege-Volladung vorgezogen: Strom im Ladefenster besonders günstig (Ø ${topOff.priceCt.toFixed(1)} ct, nach Verlusten und Verschleiß ${topOff.effectiveCt.toFixed(1)} ct, mittlerer Preis danach ${topOff.laterMedianCt.toFixed(1)} ct) — Ladung auf 100 %. ` : ""}Optimierung über ${nSlots} bekannte Viertelstunden (Haus ${houseNet.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1)} kWh Netto-Bedarf nach PV, PV ${plan.reduce((a, s) => a + s.pvKwh * confidence, 0).toFixed(1)} kWh gewichtet, Preis ${minPrice.toFixed(0)}–${Math.max(...plan.map(s => s.importCt)).toFixed(0)} ct, Verluste ${Math.round((1 - etaC * etaD) * 100)} %, Verschleiß ${wearCt} ct/kWh, Sicherheitsmarge ${marginCt.toFixed(1)} ct/kWh): ${hasCharge ? `${gridKwh.toFixed(2)} kWh Netzladung bis ${Math.round(targetStored / cap * 100)} % Ziel-SOC` : "keine Netzladung"}${hasHold ? ", Entladung in günstigen Viertelstunden aussetzen" : ""}; Vorteil gegenüber Eigenverbrauch rund ${Math.round(benefitCt)} ct.`,
+        topOffFull: topOff
+            ? {
+                priceCt: topOff.priceCt,
+                effectiveCt: topOff.effectiveCt,
+                laterMedianCt: topOff.laterMedianCt,
+                untilIso: plan[Math.min(topOff.untilIndex, nSlots - 1)].endIso,
+                finishing: topOff.finishing,
+            }
+            : null,
+        reasonDe: `${topOff?.finishing ? `Pflege-Volladung: Rest bis 100 % (BMS gleicht aus), Strom jetzt Ø ${topOff.priceCt.toFixed(1)} ct — weiterladen. ` : topOff ? `Pflege-Volladung vorgezogen: Strom im Ladefenster besonders günstig (Ø ${topOff.priceCt.toFixed(1)} ct, nach Verlusten und Verschleiß ${topOff.effectiveCt.toFixed(1)} ct, mittlerer Preis danach ${topOff.laterMedianCt.toFixed(1)} ct) — Ladung auf 100 %. ` : ""}Optimierung über ${nSlots} bekannte Viertelstunden (Haus ${houseNet.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1)} kWh Netto-Bedarf nach PV, PV ${plan.reduce((a, s) => a + s.pvKwh * confidence, 0).toFixed(1)} kWh gewichtet, Preis ${minPrice.toFixed(0)}–${Math.max(...plan.map(s => s.importCt)).toFixed(0)} ct, Verluste ${Math.round((1 - etaC * etaD) * 100)} %, Verschleiß ${wearCt} ct/kWh, Sicherheitsmarge ${marginCt.toFixed(1)} ct/kWh): ${hasCharge ? `${gridKwh.toFixed(2)} kWh Netzladung bis ${Math.round(targetStored / cap * 100)} % Ziel-SOC` : "keine Netzladung"}${hasHold ? ", Entladung in günstigen Viertelstunden aussetzen" : ""}; Vorteil gegenüber Eigenverbrauch rund ${Math.round(benefitCt)} ct.`,
     });
+}
+/**
+ * Pflege-Volladung: bis wann ab Ladebeginn ohne Unterbrechung durchgeladen wird (ISO), "" = keine.
+ * Die Steuerung lädt ab der ersten geplanten Ladeviertelstunde durch, bis das BMS 100 % meldet oder
+ * diese Zeit erreicht ist — auch wenn die Rechnung den Rest später einplant (BMS-Ausgleich bei 99 %).
+ */
+function priceTopOffUntilIso(bridge, nowMs) {
+    const t = bridge?.usable ? bridge.topOffFull : null;
+    if (!t?.untilIso)
+        return "";
+    return Date.parse(t.untilIso) > nowMs ? t.untilIso : "";
 }
 /**
  * Bis wann die Batterie jetzt laut Rechnung halten soll (ISO), "" = nicht halten.

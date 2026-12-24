@@ -352,3 +352,31 @@ export function latchPlanMode(
 	}
 	return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: slot } };
 }
+
+/**
+ * Pflege-Volladung: Ab der ersten geplanten Ladeviertelstunde ohne Unterbrechung durchladen, bis das BMS
+ * 100 % meldet (es steht oft lange bei 99 % und gleicht die Zellen aus) oder die Frist der Preisrechnung
+ * endet. Sonst entstünden Lücken (Rechnung legt den Rest in die billigste spätere Viertelstunde) und die
+ * Batterie entlüde in der Pause bei billigem Strom (Fall 24.12.).
+ */
+export function topOffChargeThrough(input: {
+	untilIso: string | null;
+	planFresh: boolean;
+	nowMs: number;
+	socPct: number | null;
+	planWantsCharge: boolean;
+	latched: boolean;
+}): { charge: boolean; latched: boolean; reasonDe: string } {
+	const until = Date.parse(input.untilIso ?? "");
+	const soc = input.socPct;
+	if (!input.planFresh || !Number.isFinite(until) || input.nowMs >= until || soc == null || !Number.isFinite(soc) || soc >= 100) {
+		return { charge: false, latched: false, reasonDe: "" };
+	}
+	if (!input.planWantsCharge && !input.latched) return { charge: false, latched: false, reasonDe: "" };
+	const hhmm = new Date(until).toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+	return {
+		charge: true,
+		latched: true,
+		reasonDe: `Pflege-Volladung: lädt ohne Unterbrechung bis 100 % (längstens bis ${hhmm} Uhr).`,
+	};
+}

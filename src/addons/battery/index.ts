@@ -73,6 +73,7 @@ import {
 	planHoldReasonDe,
 	chargeWithEvW,
 	latchPlanMode,
+	topOffChargeThrough,
 	type DirectBatteryMode,
 	type PlanModeLatch,
 } from "./direct_output";
@@ -178,6 +179,8 @@ let gridBalanceOwnsSetpoint = false;
 let gridBalanceLiveTest: GridBalanceLiveTestState = emptyGridBalanceLiveTest();
 /** Plan-Modus (Halten/Normal) je Viertelstunde eingerastet. */
 let directPlanLatch: PlanModeLatch | null = null;
+/** Pflege-Volladung läuft (durchladen bis 100 %). */
+let directTopOffLatched = false;
 let gbKeepaliveTimer: NodeJS.Timeout | null = null;
 
 const DAILY_PLAN_TRIGGER_IDS = new Set<string>([
@@ -1027,13 +1030,28 @@ async function controlTickInner(host: Host): Promise<void> {
 		let mode: DirectBatteryMode = "normal";
 		let reasonDe: string;
 		let evChargeShareLimited = false;
+		const planWantsCharge =
+			decideEvccBatteryMode({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: directLastMode() === "charge" }).mode === "charge";
+		const topOff = topOffChargeThrough({
+			untilIso: (await readRelString(host, BAT.runtime.priceTopOffUntilIso)) ?? null,
+			planFresh: freshPricePlan,
+			nowMs,
+			socPct: soc,
+			planWantsCharge,
+			latched: directTopOffLatched,
+		});
+		directTopOffLatched = topOff.latched;
 		if (manual.charge) {
 			mode = "charge";
 			reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
 			directPlanLatch = null;
+		} else if (topOff.charge && !evHold) {
+			directPlanLatch = null;
+			mode = "charge";
+			reasonDe = topOff.reasonDe;
 		} else if (
 			(evHold || planHoldReasonDe({ constraintHoldFresh: holdSignals.constraintHoldFresh, evChargeHold, holdPlanned: holdSignals.holdPlanned }) !== null) &&
-			decideEvccBatteryMode({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: directLastMode() === "charge" }).mode === "charge"
+			(planWantsCharge || topOff.charge)
 		) {
 			// Auto lädt/wartet UND der Plan will die Batterie aus dem Netz laden: beides gleichzeitig.
 			// Hold sperrt nur das Entladen — Laden bleibt erlaubt (Leistung begrenzt durch Hausanschluss).

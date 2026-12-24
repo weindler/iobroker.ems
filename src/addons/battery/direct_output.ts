@@ -320,6 +320,8 @@ export type PlanModeLatch = {
 	reasonDe: string;
 	/** Viertelstunde des letzten echten Wechsels (-1 = noch keiner). */
 	changedSlot: number;
+	/** Modus vor dem letzten Wechsel. Kam er vom Laden, gilt die Sperre noch nicht (Fall 24.12., 05:00). */
+	changedFrom?: DirectBatteryMode;
 };
 
 /**
@@ -341,7 +343,11 @@ export function latchPlanMode(
 	if (prev.mode === wanted.mode) {
 		return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: prev.changedSlot } };
 	}
-	if (holdNormal(prev.mode) && holdNormal(wanted.mode) && prev.changedSlot === slot) {
+	// Sperre nur gegen Hin-und-her zwischen halten und normal — nicht nach dem Ende einer Ladung:
+	// Endet das Laden zur vollen Viertelstunde und die erste Entscheidung danach war „normal“, darf „halten“
+	// noch in derselben Viertelstunde folgen (sonst entlädt die Batterie 15 Minuten bei billigem Strom).
+	const flapGuard = prev.changedFrom === undefined || holdNormal(prev.changedFrom);
+	if (flapGuard && holdNormal(prev.mode) && holdNormal(wanted.mode) && prev.changedSlot === slot) {
 		const nextMs = (slot + 1) * PLAN_MODE_SLOT_MS;
 		const hm = new Date(nextMs).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
 		return {
@@ -350,7 +356,7 @@ export function latchPlanMode(
 			latch: prev,
 		};
 	}
-	return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: slot } };
+	return { mode: wanted.mode, reasonDe: wanted.reasonDe, latch: { ...wanted, changedSlot: slot, changedFrom: prev.mode } };
 }
 
 /**

@@ -188,3 +188,30 @@ describe("Ladestand-Verlauf folgt der Preisrechnung (Fall 23.12.: 27 % → 27 %)
 		assert.equal(alignTrajectoryWithPriceBridge(traj, null), traj);
 	});
 });
+
+import { latchPlanMode } from "../../../addons/battery/direct_output";
+
+describe("Viertelbeginn 24.12. 05:00 (Log: Eigenverbrauch, Puffer 10 %, erst 05:15 halten)", () => {
+	const acts = [
+		{ startIso: "2026-12-24T03:45:00.000Z", endIso: "2026-12-24T04:00:00.000Z", action: "grid_charge" as const },
+		{ startIso: "2026-12-24T04:00:00.000Z", endIso: "2026-12-24T04:15:00.000Z", action: "hold" as const },
+		{ startIso: "2026-12-24T04:15:00.000Z", endIso: "2026-12-24T04:30:00.000Z", action: "hold" as const },
+	];
+	const bridge = { usable: true, slotActions: acts } as never;
+	it("Halten der nächsten Viertelstunde gilt schon kurz vor Viertelbeginn (Plan um 04:58:30 geschrieben)", () => {
+		assert.equal(priceHoldUntilIso(bridge, Date.parse("2026-12-24T03:58:30Z")), "2026-12-24T04:30:00.000Z");
+		assert.equal(priceHoldUntilIso(bridge, Date.parse("2026-12-24T03:50:00Z")), "", "nicht schon 10 Minuten vorher");
+	});
+	it("nach Ende der Ladung darf „halten“ noch in derselben Viertelstunde kommen", () => {
+		const t0 = Date.parse("2026-12-24T04:00:03Z");
+		let l = latchPlanMode(null, t0 - 60_000, { mode: "charge", reasonDe: "laden" }).latch;
+		const a = latchPlanMode(l, t0, { mode: "normal", reasonDe: "normal" });
+		assert.equal(a.mode, "normal");
+		l = a.latch;
+		const b = latchPlanMode(l, t0 + 30_000, { mode: "hold", reasonDe: "halten" });
+		assert.equal(b.mode, "hold");
+		// danach greift die Sperre gegen Flattern wieder
+		const c = latchPlanMode(b.latch, t0 + 60_000, { mode: "normal", reasonDe: "normal" });
+		assert.equal(c.mode, "hold");
+	});
+});

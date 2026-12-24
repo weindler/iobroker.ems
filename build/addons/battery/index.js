@@ -858,8 +858,10 @@ async function controlTickInner(host) {
             // Hold sperrt nur das Entladen — Laden bleibt erlaubt (Leistung begrenzt durch Hausanschluss).
             directPlanLatch = null;
             mode = "charge";
-            evChargeShareLimited = true;
-            reasonDe = "Auto lädt, Batterie wird laut Plan trotzdem aus dem Netz geladen.";
+            evChargeShareLimited = evHold;
+            reasonDe = evHold
+                ? "Auto lädt, Batterie wird laut Plan trotzdem aus dem Netz geladen."
+                : topOff.charge ? topOff.reasonDe : "Netzladen laut Plan (Halten sperrt nur das Entladen).";
         }
         else if (evHold) {
             directPlanLatch = null;

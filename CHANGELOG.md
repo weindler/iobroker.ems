@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Halten zur vollen Viertelstunde zuverlässig: Der Plan entsteht bis zu 90 s vor Viertelbeginn; die Steuerung las um Viertelbeginn evtl. noch „nicht halten“ (Fall 24.12., 05:00:03: Eigenverbrauch, Puffer 10 % → Entladen bei 16 ct). Halten der nächsten Viertelstunde gilt jetzt schon bis zu 2 Minuten vorher.
+- Viertelstunden-Sperre gegen Flattern greift nicht mehr direkt nach dem Ende einer Ladung: „halten“ darf in derselben Viertelstunde auf ein falsches „normal“ folgen (vorher erst 05:15).
+
 - Pflege-Volladung lädt ohne Unterbrechung: Ab der ersten geplanten Ladeviertelstunde lädt die Steuerung durch, bis das BMS 100 % meldet — auch wenn es lange bei 99 % ausgleicht. Vorher legte die Rechnung den Rest in eine spätere billigere Viertelstunde; in der Pause entlud die Batterie bei 16 ct (Fall 24.12., 05:00–05:25).
 - Rest bis 100 %: Steht die Batterie bei 98–99 %, lädt das EMS weiter, solange der Strom jetzt noch günstig ist — auch wenn die Prognose später eine noch günstigere Nacht zeigt.
 - Netzladung ohne Lücken: Ladeviertelstunden, die nur um Zehntel-Cent teurer sind, werden nicht mehr ausgelassen (Fall 24.12., 03:30–03:45); die Ladung beginnt nicht mehr Viertelstunde für Viertelstunde später.

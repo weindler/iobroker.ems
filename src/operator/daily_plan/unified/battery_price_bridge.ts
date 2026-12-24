@@ -566,11 +566,22 @@ export function priceTopOffUntilIso(bridge: PriceBridgeDecision | null | undefin
  * Maßgeblich ist die Entscheidung der laufenden Viertelstunde; aufeinanderfolgende
  * Halte-Viertelstunden werden zusammengefasst.
  */
+/**
+ * So weit vor Viertelbeginn gilt schon die Entscheidung der nächsten Viertelstunde: Der Plan wird bis zu
+ * 90 s vorher geschrieben, die Steuerung prüft um Viertelbeginn evtl. bevor der nächste Planungs-Takt das
+ * Halten nachführt (Fall 24.12., 05:00:03: noch „nicht halten“ gelesen → 15 Minuten Entladen bei 16 ct).
+ */
+export const PRICE_HOLD_LOOKAHEAD_MS = 120_000;
+
 export function priceHoldUntilIso(bridge: PriceBridgeDecision | null | undefined, nowMs: number): string {
 	if (!bridge?.usable) return "";
 	const acts = bridge.slotActions;
 	if (acts && acts.length > 0) {
-		const idx = acts.findIndex((a) => Date.parse(a.startIso) <= nowMs && nowMs < Date.parse(a.endIso));
+		let idx = acts.findIndex((a) => Date.parse(a.startIso) <= nowMs && nowMs < Date.parse(a.endIso));
+		if ((idx < 0 || acts[idx]!.action !== "hold")) {
+			const next = acts.findIndex((a) => Date.parse(a.startIso) > nowMs && Date.parse(a.startIso) - nowMs <= PRICE_HOLD_LOOKAHEAD_MS);
+			if (next >= 0 && acts[next]!.action === "hold") idx = next;
+		}
 		if (idx < 0 || acts[idx]!.action !== "hold") return "";
 		let end = idx;
 		while (end + 1 < acts.length && acts[end + 1]!.action === "hold" && acts[end + 1]!.startIso === acts[end]!.endIso) end++;

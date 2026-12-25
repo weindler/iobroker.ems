@@ -6,7 +6,7 @@
  * - review.json:   { days: [{ date, actual: [24], runs: [{ lead, p: [24], lo, hi }] }] } — Archiv Prognose gegen echt.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AKK_REVIEW_URL = exports.AKK_FORECAST_URL = void 0;
+exports.AKK_OFFSET_WINDOW_MS = exports.AKK_REVIEW_URL = exports.AKK_FORECAST_URL = void 0;
 exports.parseAkkForecast = parseAkkForecast;
 exports.akkAccuracyFromReview = akkAccuracyFromReview;
 exports.learnAkkOffsetCt = learnAkkOffsetCt;
@@ -97,9 +97,16 @@ function akkAccuracyFromReview(raw, vatFactor, lastDays = 14, lead = 2) {
  * Gelernter Aufschlag: Tibber-Endpreis = Börse × MwSt + Aufschlag. Aus Stunden, für die sowohl der
  * Börsenpreis (Akkudoktor „known“) als auch alle vier Tibber-Viertelstunden bekannt sind; Median.
  */
+/** Aufschlag nur aus den neuesten 24 Stunden lernen. */
+exports.AKK_OFFSET_WINDOW_MS = 24 * 3_600_000;
 function learnAkkOffsetCt(known, tibber, vatFactor) {
     const diffs = [];
-    for (const [t, spot] of known) {
+    // Nur die neuesten 24 Stunden mit Tibber-Preis: Ändern sich Netzentgelte, Umlagen oder Steuern
+    // (z. B. 1. Januar), gilt der neue Aufschlag sofort und wird nicht mit dem alten gemischt.
+    const paired = known.filter(([t]) => [0, 1, 2, 3].every((i) => tibber.has(t + i * 900_000)));
+    const newest = paired.length ? Math.max(...paired.map(([t]) => t)) : 0;
+    const recent = paired.filter(([t]) => t > newest - exports.AKK_OFFSET_WINDOW_MS);
+    for (const [t, spot] of recent) {
         const q = [0, 1, 2, 3].map((i) => tibber.get(t + i * 900_000));
         if (q.some((v) => v === undefined))
             continue;

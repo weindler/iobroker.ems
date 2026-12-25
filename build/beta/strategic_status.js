@@ -94,9 +94,17 @@ function deriveBatteryStrategicStatus(input) {
         : soc != null && soc > minSoc + 5;
     let status;
     let reasonDe;
+    // Netzladung und Laden aus PV-Überschuss getrennt benennen: „Laden geplant“ stand sonst auch da, wenn
+    // nur PV-Überschuss (oder gar keine Netzladung) eingeplant war — im Widerspruch zu „keine Netzladung“.
+    const gridCharge = plan.allocations.some((c) => c.kind === "battery_charge" &&
+        (c.energySource === "grid" || c.energySource === "mixed") &&
+        (c.allocatedPowerW >= ON_W || c.allocatedEnergyKwh > 0.02) &&
+        Date.parse(c.slot.endIso) > nowMs);
     if (hasCharge) {
         status = "charge";
-        reasonDe = "Unified plant Batterie-Ladung in einem oder mehreren Fenstern.";
+        reasonDe = gridCharge
+            ? "Netzladung eingeplant (Zeiten und Menge laut Preisrechnung)."
+            : "Nur Laden aus PV-Überschuss eingeplant, keine Netzladung.";
     }
     else if (input.batteryHold) {
         status = "hold";
@@ -122,7 +130,7 @@ function deriveBatteryStrategicStatus(input) {
         status = "idle_no_need";
         reasonDe = "Kein strategischer Batterie-Ladebedarf im aktuellen Plan.";
     }
-    const labelDe = batteryLabelDe(status);
+    const labelDe = status === "charge" ? (gridCharge ? "Netzladen geplant" : "PV-Laden geplant") : batteryLabelDe(status);
     const socTxt = soc != null ? `SOC ${Math.round(soc)} %` : "SOC unbekannt";
     const nightTxt = night != null && night > 0 ? ` · Nachtreserve ~${night.toFixed(1).replace(".", ",")} kWh` : "";
     const summaryDe = status === "charge"

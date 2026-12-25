@@ -118,6 +118,21 @@ describe("Beta-Befund 003 — Battery strategic status", () => {
 		const op = operationFromBatteryStrategy(s.status, false);
 		assert.equal(op.kind, "hold");
 	});
+
+	it("Strategie-Zeile: „PV-Laden geplant“ ohne Netzladung, „Netzladen geplant“ mit (Fall 24.12.)", () => {
+		const cell = (src: "pv_surplus" | "grid") => ({
+			slot: { startIso: "2026-12-25T10:00:00.000Z", endIso: "2026-12-25T10:15:00.000Z" },
+			consumerId: "battery", kind: "battery_charge", energySource: src,
+			allocatedPowerW: 1000, allocatedEnergyKwh: 0.25,
+		});
+		const base = { socPct: 95, minSocPct: 10, maxSocPct: 100, nightReserveKwh: 2.7, usableCapacityKwh: 9.4,
+			batteryHold: false, dischargeLiveSupported: false, nowMs: Date.parse("2026-12-25T07:00:00.000Z") };
+		const pv = deriveBatteryStrategicStatus({ ...base, plan: emptyPlan({ allocations: [cell("pv_surplus")] as never }) });
+		assert.match(pv.summaryDe, /^PV-Laden geplant/);
+		assert.match(pv.reasonDe, /keine Netzladung/);
+		const grid = deriveBatteryStrategicStatus({ ...base, plan: emptyPlan({ allocations: [cell("grid")] as never }) });
+		assert.match(grid.summaryDe, /^Netzladen geplant/);
+	});
 });
 
 describe("Beta-Befund 003 — Wallbox strategic status", () => {

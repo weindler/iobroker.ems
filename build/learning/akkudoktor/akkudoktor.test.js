@@ -60,6 +60,24 @@ function tibberMap(known) {
         strict_1.default.equal(r.pairs, 8);
         strict_1.default.equal((0, parse_1.learnAkkOffsetCt)(known.slice(0, 3), tibberMap(known), run_1.AKK_VAT_FACTOR).offsetCt, null, "zu wenige Stunden");
     });
+    (0, node_test_1.it)("Neujahr: Aufschlag springt von 15,285 auf 17,372 ct — gilt sofort, nicht gemischt", () => {
+        // 31.12. (alter Aufschlag) und 1.1. (neuer, Tibber-Mail vom 24.12.) je 24 Stunden
+        const m = new Map();
+        const known = [];
+        const newYear = Date.parse("2026-12-31T23:00:00Z");
+        for (let h = -24; h < 24; h++) {
+            const t = newYear + h * H, spot = 8 + (h % 5);
+            known.push([t, spot]);
+            const offset = h < 0 ? 15.285 : 17.372;
+            for (let i = 0; i < 4; i++)
+                m.set(t + i * 900_000, spot * run_1.AKK_VAT_FACTOR + offset);
+        }
+        const r = (0, parse_1.learnAkkOffsetCt)(known, m, run_1.AKK_VAT_FACTOR);
+        strict_1.default.ok(Math.abs(r.offsetCt - 17.372) < 0.01, `gelernt ${r.offsetCt}`);
+        // Am 31.12. mittags (1.1. noch nicht veröffentlicht) gilt noch der alte Aufschlag
+        const before = new Map([...m].filter(([t]) => t < newYear));
+        strict_1.default.ok(Math.abs((0, parse_1.learnAkkOffsetCt)(known, before, run_1.AKK_VAT_FACTOR).offsetCt - 15.285) < 0.01);
+    });
     (0, node_test_1.it)("Fall 24.12.: Nacht 2,5–3,5 ct Börse ergibt etwa 18 ct Endpreis wie bei Tibber", () => {
         (0, run_1.setAkkudoktorStateForTests)({ forecast: (0, parse_1.parseAkkForecast)(forecastJson), offsetCt: 15.288, forecastAtMs: 1 });
         const slots = (0, run_1.getAkkudoktorPrice15MinSlots)(T0);

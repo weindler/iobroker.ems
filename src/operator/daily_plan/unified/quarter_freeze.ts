@@ -89,17 +89,40 @@ export function freezeCurrentQuarterAllocations(args: {
 	);
 	// Halte-Entscheidung der Preisrechnung für das laufende Viertel ebenfalls einfrieren.
 	let batteryPriceBridge = next.batteryPriceBridge;
+	const prevBridgeAll = previous.batteryPriceBridge;
+	if (!batteryPriceBridge?.usable && prevBridgeAll?.usable && prevBridgeAll.slotActions?.length) {
+		// Zwischen-Replan ohne verwertbare Preisrechnung (z. B. „Vorteil zu klein“): Die Entscheidung für das
+		// laufende Viertel bleibt trotzdem stehen — nur dieses Viertel, ab dem nächsten gilt der neue Plan.
+		// Sonst kippte „halten“ mitten im Viertel auf Eigenverbrauch (Tagessimulation, 08:30 Uhr).
+		const cur = prevBridgeAll.slotActions.filter((a) => {
+			const t = Date.parse(a.startIso);
+			return t >= q && t < q + QUARTER_MS;
+		});
+		if (cur.length > 0) {
+			return {
+				plan: {
+					...next,
+					allocations,
+					batteryPriceBridge: { ...prevBridgeAll, slotActions: cur, topOffFull: null, holdStartIso: null, holdEndIso: null },
+				},
+				frozen: true,
+				reasonDe: "Laufendes Viertel: Batterie/Wallbox-Zuteilung bleibt wie zu Viertelbeginn geplant.",
+			};
+		}
+	}
 	const nextActs = batteryPriceBridge?.usable ? batteryPriceBridge.slotActions : undefined;
 	if (batteryPriceBridge && nextActs && nextActs.length > 0) {
 		const prevBridge = previous.batteryPriceBridge;
 		const prevActs = prevBridge?.usable ? prevBridge.slotActions ?? [] : [];
-		const prevFor = (startIso: string) =>
-			prevBridge?.usable ? prevActs.find((a) => a.startIso === startIso)?.action : "normal";
+		// Die ganze Entscheidung des Viertels einfrieren (Aktion, Netz-kWh, Ziel-Ladestand) — sonst
+		// gilt z. B. „laden“ aus dem Vorplan mit dem Ziel-Ladestand des neuen Plans (Stopp zu früh/zu spät).
 		const frozenActs = nextActs.map((a) => {
 			const t = Date.parse(a.startIso);
 			if (!(t >= q && t < q + QUARTER_MS)) return a;
-			const keep = prevFor(a.startIso);
-			return keep ? { ...a, action: keep } : a;
+			if (!prevBridge?.usable) return { ...a, action: "normal" as const, gridKwh: 0 };
+			const prev = prevActs.find((p) => p.startIso === a.startIso);
+			// Vorplan ohne Entscheidung für dieses Viertel (z. B. nur das vorige Viertel eingefroren): Eigenverbrauch.
+			return prev ? { ...prev } : { ...a, action: "normal" as const, gridKwh: 0 };
 		});
 		batteryPriceBridge = { ...batteryPriceBridge, slotActions: frozenActs };
 	}

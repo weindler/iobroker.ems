@@ -251,7 +251,18 @@ function planBridgeCore(input, allowGrid, topOff) {
     const publishedCount = plan0Published(slots, publishedEnd);
     if (publishedCount < 4)
         return done(unavailable("Veröffentlichte Preise reichen nicht für eine Netzladeentscheidung."));
-    const plan = slots.slice(0, publishedEnd);
+    /**
+     * Die laufende Viertelstunde zählt nur mit ihrem Rest: Um 02:13:30 sind in der Viertelstunde 02:00 nur
+     * noch 90 s übrig — vorher rechnete die Planung dort eine volle Viertelstunde Netzladung ein, und alle
+     * späteren Ziel-Ladestände lagen um bis zu 10 % zu hoch (Tagessimulation Plan ↔ Ausführung).
+     */
+    const p0 = slots[0];
+    const rem0 = Math.max(0, Math.min(1, (Date.parse(p0.endIso) - Math.max(input.nowMs, Date.parse(p0.startIso))) / 900_000));
+    const scale0 = (v) => (v == null ? v : v * rem0);
+    const plan = [
+        { ...p0, pvKwh: scale0(p0.pvKwh), houseKwh: scale0(p0.houseKwh), committedKwh: (scale0(p0.committedKwh) ?? 0) },
+        ...slots.slice(1, publishedEnd),
+    ].slice(0, Math.max(1, publishedEnd));
     if (plan.some(s => s.pvKwh == null || s.houseKwh == null || !Number.isFinite(s.pvKwh) || !Number.isFinite(s.houseKwh)))
         return done(unavailable("PV- oder Hausprognose im Planungsfenster unvollständig."));
     const confidence = Math.max(0.2, Math.min(1, input.pvConfidencePct / 100));
@@ -292,7 +303,7 @@ function planBridgeCore(input, allowGrid, topOff) {
         let inKwh = 0, out = 0;
         if (dS > eps) {
             inKwh = dS / etaC;
-            if (inKwh > cMaxKwh + eps)
+            if (inKwh > cMaxKwh * (i === 0 ? rem0 : 1) + eps)
                 return null;
         }
         else if (dS < -eps) {
@@ -306,7 +317,7 @@ function planBridgeCore(input, allowGrid, topOff) {
         // Im Handbetrieb gilt der Ladewert für die ganze Ladung (Netz + PV) — Ladekurve begrenzt.
         // Maßgeblich ist der Ladestand in der Mitte der Viertelstunde (nicht am Anfang): sonst lädt eine
         // Viertelstunde ab 88 % rechnerisch mit voller Leistung bis 98 %, die Sonnen drosselt aber ab 90 %.
-        if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k + dS / step / 2) + eps)
+        if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k + dS / step / 2) * (i === 0 ? rem0 : 1) + eps)
             return null;
         const net = demand[i] + inKwh - out;
         const cost = (net > 0 ? net * s.importCt : net * exportCt) + wearCt * out + marginCt * gridPart;
@@ -609,16 +620,19 @@ function priceHoldUntilIso(bridge, nowMs) {
         return "";
     const acts = bridge.slotActions;
     if (acts && acts.length > 0) {
+        // Netzlade-Viertelstunden zählen mit: Ist das Ziel der Viertelstunde erreicht, wird gehalten, nicht
+        // entladen (Tagessimulation: nach Erreichen des Ziels kurz Eigenverbrauch bei billigem Strom).
+        const noDischarge = (a) => a.action === "hold" || a.action === "grid_charge";
         let idx = acts.findIndex((a) => Date.parse(a.startIso) <= nowMs && nowMs < Date.parse(a.endIso));
-        if ((idx < 0 || acts[idx].action !== "hold")) {
+        if ((idx < 0 || !noDischarge(acts[idx]))) {
             const next = acts.findIndex((a) => Date.parse(a.startIso) > nowMs && Date.parse(a.startIso) - nowMs <= exports.PRICE_HOLD_LOOKAHEAD_MS);
             if (next >= 0 && acts[next].action === "hold")
                 idx = next;
         }
-        if (idx < 0 || acts[idx].action !== "hold")
+        if (idx < 0 || !noDischarge(acts[idx]))
             return "";
         let end = idx;
-        while (end + 1 < acts.length && acts[end + 1].action === "hold" && acts[end + 1].startIso === acts[end].endIso)
+        while (end + 1 < acts.length && noDischarge(acts[end + 1]) && acts[end + 1].startIso === acts[end].endIso)
             end++;
         return acts[end].endIso;
     }

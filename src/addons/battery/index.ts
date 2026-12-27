@@ -68,17 +68,10 @@ import {
 } from "./evcc_output";
 import { decideManualCharge } from "./manual_charge";
 import {
-	directChargePowerW,
 	evGridChargeNeedsHold,
-	planHoldReasonDe,
-	chargeWithEvW,
-	latchPlanMode,
-	topOffChargeThrough,
-	plannedChargeW,
-	planChargeStopReached,
-	type DirectBatteryMode,
 	type PlanModeLatch,
 } from "./direct_output";
+import { decideDirectBattery } from "./direct_decide";
 import {
 	directIdsFromConfig,
 	directLastMode,
@@ -1029,115 +1022,33 @@ async function controlTickInner(host: Host): Promise<void> {
 			evCharging: evccChargingFlag === true,
 			evChargePowerW: evccChargePowerW,
 		});
-		let mode: DirectBatteryMode = "normal";
-		let reasonDe: string;
-		let evChargeShareLimited = false;
-		const planWantsCharge =
-			decideEvccBatteryMode({ intent: deviceIntent, externalAuthority: false, socPct: soc, currentlyCharging: directLastMode() === "charge" }).mode === "charge";
-		const topOff = topOffChargeThrough({
-			untilIso: (await readRelString(host, BAT.runtime.priceTopOffUntilIso)) ?? null,
-			planFresh: freshPricePlan,
+		const gpDirect = globalPolicyConfigFromAdapter(host.config);
+		const gridLimitsDirect = [gpDirect.houseFuseLimitW, gpDirect.maxGridImportW].filter((v): v is number => typeof v === "number" && v > 0);
+		const decision = decideDirectBattery({
 			nowMs,
 			socPct: soc,
-			planWantsCharge,
-			latched: directTopOffLatched,
-		});
-		directTopOffLatched = topOff.latched;
-		if (manual.charge) {
-			mode = "charge";
-			reasonDe = `Manuelles Netzladen (VIS): ${manual.statusDe}`;
-			directPlanLatch = null;
-		} else if (topOff.charge && !evHold) {
-			directPlanLatch = null;
-			mode = "charge";
-			reasonDe = topOff.reasonDe;
-		} else if (
-			(evHold || planHoldReasonDe({ constraintHoldFresh: holdSignals.constraintHoldFresh, evChargeHold, holdPlanned: holdSignals.holdPlanned }) !== null) &&
-			(planWantsCharge || topOff.charge)
-		) {
-			// Auto lädt/wartet UND der Plan will die Batterie aus dem Netz laden: beides gleichzeitig.
-			// Hold sperrt nur das Entladen — Laden bleibt erlaubt (Leistung begrenzt durch Hausanschluss).
-			directPlanLatch = null;
-			mode = "charge";
-			evChargeShareLimited = evHold;
-			reasonDe = evHold
-				? "Auto lädt, Batterie wird laut Plan trotzdem aus dem Netz geladen."
-				: topOff.charge ? topOff.reasonDe : "Netzladen laut Plan (Halten sperrt nur das Entladen).";
-		} else if (evHold) {
-			directPlanLatch = null;
-			mode = "hold";
-			reasonDe = "Auto lädt aus dem Netz — Hausbatterie wird gehalten.";
-		} else if (
-			planHoldReasonDe({
+			intent: deviceIntent,
+			currentlyCharging: directLastMode() === "charge",
+			planFresh: freshPricePlan,
+			manual,
+			topOffUntilIso: (await readRelString(host, BAT.runtime.priceTopOffUntilIso)) ?? null,
+			topOffLatched: directTopOffLatched,
+			chargeStopSocPct: await readRelNumber(host, BAT.runtime.priceChargeStopSocPct),
+			planLatch: directPlanLatch,
+			evHold,
+			holdSignals: {
 				constraintHoldFresh: holdSignals.constraintHoldFresh,
 				evChargeHold,
 				holdPlanned: holdSignals.holdPlanned,
-			}) !== null
-		) {
-			directPlanLatch = null;
-			mode = "hold";
-			reasonDe =
-				planHoldReasonDe({
-					constraintHoldFresh: holdSignals.constraintHoldFresh,
-					evChargeHold,
-					holdPlanned: holdSignals.holdPlanned,
-				}) ?? "";
-		} else {
-			const d = decideEvccBatteryMode({
-				intent: deviceIntent,
-				externalAuthority: false,
-				socPct: soc,
-				currentlyCharging: directLastMode() === "charge",
-			});
-			const planMode: DirectBatteryMode = d.mode === "charge" ? "charge" : d.mode === "hold" ? "hold" : "normal";
-			const planReason = d.reasonDe.replace(/ — evcc-Modus „[^“]*“\.?/, ".").replace("evcc und Batterie laufen", "Batterie läuft");
-			const latched = latchPlanMode(directPlanLatch, nowMs, { mode: planMode, reasonDe: planReason });
-			directPlanLatch = latched.latch;
-			mode = latched.mode;
-			reasonDe = latched.reasonDe;
-		}
-		if (mode === "charge" && !manual.charge && !topOff.charge) {
-			const stopSoc = await readRelNumber(host, BAT.runtime.priceChargeStopSocPct);
-			if (planChargeStopReached({ stopSocPct: stopSoc, socPct: soc, planFresh: freshPricePlan })) {
-				mode = "hold";
-				directPlanLatch = null;
-				reasonDe = `Planziel dieser Viertelstunde erreicht (${Math.round(stopSoc!)} %) — Netzladen beendet, Batterie wird gehalten.`;
-			}
-		}
-		const ceiling = snapshot.limits.maxSocPct ?? 100;
-		if (mode === "charge" && soc != null && soc >= ceiling) {
-			mode = "normal";
-			reasonDe = `Obergrenze ${Math.round(ceiling)} % erreicht — kein Netzladen.`;
-		}
-		let chargeW =
-			mode === "charge"
-				? plannedChargeW({
-						curveW: directChargePowerW({
-							maxChargeW: snapshot.limits.maxChargeW ?? 0,
-							socPct: soc,
-							gentle: config.gentleGridCharge,
-						}),
-						plannedW: deviceIntent?.maxChargeW ?? null,
-						fromPlan: !manual.charge && !topOff.charge,
-					})
-				: 0;
-		if (mode === "charge" && evChargeShareLimited) {
-			const gp = globalPolicyConfigFromAdapter(host.config);
-			const limits = [gp.houseFuseLimitW, gp.maxGridImportW].filter((v): v is number => typeof v === "number" && v > 0);
-			chargeW = chargeWithEvW({
-				chargeW,
-				evPowerW: evccChargePowerW,
-				gridLimitW: limits.length ? Math.min(...limits) : null,
-			});
-			if (chargeW <= 0) {
-				mode = "hold";
-				reasonDe = "Auto lädt, für die Batterie bleibt am Hausanschluss nichts übrig — Hausbatterie wird gehalten.";
-			}
-		}
-		if (mode === "charge" && chargeW <= 0) {
-			mode = "normal";
-			reasonDe = "Keine maximale Ladeleistung eingestellt — kein Netzladen.";
-		}
+			},
+			maxSocPct: snapshot.limits.maxSocPct ?? 100,
+			maxChargeW: snapshot.limits.maxChargeW ?? 0,
+			gentle: config.gentleGridCharge,
+			ev: { powerW: evccChargePowerW, gridLimitW: gridLimitsDirect.length ? Math.min(...gridLimitsDirect) : null },
+		});
+		directPlanLatch = decision.planLatch;
+		directTopOffLatched = decision.topOffLatched;
+		const { mode, chargeW, reasonDe } = decision;
 		const directLive = liveWriteAllowed && !executionOff && governanceEnabled;
 		if (!directLive && isDirectLiveOwned()) {
 			await releaseDirectIfOwned(host as unknown as BatteryWriteHost, config, table, "live_left");

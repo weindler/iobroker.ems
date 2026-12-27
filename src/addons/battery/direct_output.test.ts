@@ -278,3 +278,31 @@ describe("planChargeStopReached (Fall 27.12.: Ziel 22 %, lud weiter)", () => {
 		assert.equal(planChargeStopReached({ stopSocPct: null, socPct: 25, planFresh: true }), false);
 	});
 });
+
+import { decideDirectBattery } from "./direct_decide";
+
+describe("decideDirectBattery: Ladeziel erreicht → halten statt entladen", () => {
+	const base = {
+		nowMs: Date.parse("2026-12-27T03:35:00Z"), currentlyCharging: true, planFresh: true,
+		manual: { charge: false, statusDe: "Aus." }, topOffUntilIso: "", topOffLatched: false, chargeStopSocPct: null,
+		planLatch: null, evHold: false, holdSignals: { constraintHoldFresh: false, evChargeHold: false, holdPlanned: false },
+		maxSocPct: 100, maxChargeW: 4200, gentle: true, ev: { powerW: null, gridLimitW: 30000 },
+	};
+	const intent = (target: number, w: number) => ({
+		requestId: "r", action: "grid_charge" as const, targetSocPct: target, maxChargeW: w, maxDischargeW: null,
+		energySource: "grid" as const, validFrom: null, validUntil: null, issuedAt: null, reason: "", source: "daily_plan",
+	});
+	it("unter dem Ziel: laden mit Planleistung", () => {
+		const d = decideDirectBattery({ ...base, socPct: 20, intent: intent(25, 1600) as never });
+		assert.equal(d.mode, "charge");
+		assert.equal(d.chargeW, 1600);
+	});
+	it("Ziel erreicht: halten", () => {
+		const d = decideDirectBattery({ ...base, socPct: 25, intent: intent(25, 1600) as never });
+		assert.equal(d.mode, "hold");
+	});
+	it("Viertelstunden-Ziel erreicht: halten", () => {
+		const d = decideDirectBattery({ ...base, socPct: 22, chargeStopSocPct: 22, intent: intent(92, 4200) as never });
+		assert.equal(d.mode, "hold");
+	});
+});

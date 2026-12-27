@@ -205,3 +205,29 @@ const base = {
         strict_1.default.equal((0, direct_output_1.planChargeStopReached)({ stopSocPct: null, socPct: 25, planFresh: true }), false);
     });
 });
+const direct_decide_1 = require("./direct_decide");
+(0, node_test_1.describe)("decideDirectBattery: Ladeziel erreicht → halten statt entladen", () => {
+    const base = {
+        nowMs: Date.parse("2026-12-27T03:35:00Z"), currentlyCharging: true, planFresh: true,
+        manual: { charge: false, statusDe: "Aus." }, topOffUntilIso: "", topOffLatched: false, chargeStopSocPct: null,
+        planLatch: null, evHold: false, holdSignals: { constraintHoldFresh: false, evChargeHold: false, holdPlanned: false },
+        maxSocPct: 100, maxChargeW: 4200, gentle: true, ev: { powerW: null, gridLimitW: 30000 },
+    };
+    const intent = (target, w) => ({
+        requestId: "r", action: "grid_charge", targetSocPct: target, maxChargeW: w, maxDischargeW: null,
+        energySource: "grid", validFrom: null, validUntil: null, issuedAt: null, reason: "", source: "daily_plan",
+    });
+    (0, node_test_1.it)("unter dem Ziel: laden mit Planleistung", () => {
+        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 20, intent: intent(25, 1600) });
+        strict_1.default.equal(d.mode, "charge");
+        strict_1.default.equal(d.chargeW, 1600);
+    });
+    (0, node_test_1.it)("Ziel erreicht: halten", () => {
+        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 25, intent: intent(25, 1600) });
+        strict_1.default.equal(d.mode, "hold");
+    });
+    (0, node_test_1.it)("Viertelstunden-Ziel erreicht: halten", () => {
+        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 22, chargeStopSocPct: 22, intent: intent(92, 4200) });
+        strict_1.default.equal(d.mode, "hold");
+    });
+});

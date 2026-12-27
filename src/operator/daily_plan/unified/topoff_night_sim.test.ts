@@ -193,7 +193,7 @@ import { latchPlanMode } from "../../../addons/battery/direct_output";
 
 describe("Viertelbeginn 24.12. 05:00 (Log: Eigenverbrauch, Puffer 10 %, erst 05:15 halten)", () => {
 	const acts = [
-		{ startIso: "2026-12-24T03:45:00.000Z", endIso: "2026-12-24T04:00:00.000Z", action: "grid_charge" as const },
+		{ startIso: "2026-12-24T03:45:00.000Z", endIso: "2026-12-24T04:00:00.000Z", action: "normal" as const },
 		{ startIso: "2026-12-24T04:00:00.000Z", endIso: "2026-12-24T04:15:00.000Z", action: "hold" as const },
 		{ startIso: "2026-12-24T04:15:00.000Z", endIso: "2026-12-24T04:30:00.000Z", action: "hold" as const },
 	];
@@ -275,5 +275,16 @@ describe("priceChargeStopSocPct (Fall 27.12. 07:15)", () => {
 	});
 	it("kurz vor der nächsten Ladeviertelstunde gilt schon deren Ziel", () => {
 		assert.equal(priceChargeStopSocPct(bridge, Date.parse(q(6, 44)) + 30_000), 32);
+	});
+});
+
+describe("Netzlade-Viertelstunde sperrt das Entladen (Ziel erreicht → halten)", () => {
+	const acts = [
+		{ startIso: "2026-12-24T03:45:00.000Z", endIso: "2026-12-24T04:00:00.000Z", action: "grid_charge" as const, socEndPct: 25 },
+		{ startIso: "2026-12-24T04:00:00.000Z", endIso: "2026-12-24T04:15:00.000Z", action: "hold" as const },
+		{ startIso: "2026-12-24T04:15:00.000Z", endIso: "2026-12-24T04:30:00.000Z", action: "normal" as const },
+	];
+	it("Halten gilt über Lade- und Halteviertelstunden zusammen", () => {
+		assert.equal(priceHoldUntilIso({ usable: true, slotActions: acts } as never, Date.parse("2026-12-24T03:50:00Z")), "2026-12-24T04:15:00.000Z");
 	});
 });

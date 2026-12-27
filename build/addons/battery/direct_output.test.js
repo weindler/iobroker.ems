@@ -194,3 +194,14 @@ const base = {
         strict_1.default.equal((0, direct_output_1.plannedChargeW)({ curveW: 4200, plannedW: 80, fromPlan: true }), 300);
     });
 });
+(0, node_test_1.describe)("planChargeStopReached (Fall 27.12.: Ziel 22 %, lud weiter)", () => {
+    (0, node_test_1.it)("stoppt bei Erreichen des Viertelstunden-Ziels", () => {
+        strict_1.default.equal((0, direct_output_1.planChargeStopReached)({ stopSocPct: 21.8, socPct: 21, planFresh: true }), false);
+        strict_1.default.equal((0, direct_output_1.planChargeStopReached)({ stopSocPct: 21.8, socPct: 22, planFresh: true }), true);
+        strict_1.default.equal((0, direct_output_1.planChargeStopReached)({ stopSocPct: 22, socPct: 23, planFresh: true }), true);
+    });
+    (0, node_test_1.it)("kein Stopp ohne frischen Plan oder ohne Ziel", () => {
+        strict_1.default.equal((0, direct_output_1.planChargeStopReached)({ stopSocPct: 22, socPct: 25, planFresh: false }), false);
+        strict_1.default.equal((0, direct_output_1.planChargeStopReached)({ stopSocPct: null, socPct: 25, planFresh: true }), false);
+    });
+});

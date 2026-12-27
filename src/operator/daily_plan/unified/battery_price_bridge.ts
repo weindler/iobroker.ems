@@ -590,6 +590,25 @@ export function priceTopOffUntilIso(bridge: PriceBridgeDecision | null | undefin
  */
 export const PRICE_HOLD_LOOKAHEAD_MS = 120_000;
 
+/**
+ * Ladestand, bei dem geplantes Netzladen in dieser Viertelstunde aufhört (Endstand der Rechnung),
+ * null = keine Netzladung jetzt. Fall 27.12., 07:15: Plan „bis 22 %“, geladen wurde aber weiter.
+ * In den letzten 2 Minuten zählt auch die nächste Ladeviertelstunde mit (höherer Wert), damit der
+ * Übergang nicht kurz stoppt, bevor der Planungs-Takt nachgeführt hat.
+ */
+export function priceChargeStopSocPct(bridge: PriceBridgeDecision | null | undefined, nowMs: number): number | null {
+	if (!bridge?.usable || !bridge.slotActions?.length) return null;
+	let best: number | null = null;
+	for (const a of bridge.slotActions) {
+		const s = Date.parse(a.startIso), e = Date.parse(a.endIso);
+		const current = s <= nowMs && nowMs < e;
+		const next = s > nowMs && s - nowMs <= PRICE_HOLD_LOOKAHEAD_MS;
+		if (!(current || next) || a.action !== "grid_charge" || typeof a.socEndPct !== "number") continue;
+		best = best == null ? a.socEndPct : Math.max(best, a.socEndPct);
+	}
+	return best;
+}
+
 export function priceHoldUntilIso(bridge: PriceBridgeDecision | null | undefined, nowMs: number): string {
 	if (!bridge?.usable) return "";
 	const acts = bridge.slotActions;

@@ -75,6 +75,7 @@ import {
 	latchPlanMode,
 	topOffChargeThrough,
 	plannedChargeW,
+	planChargeStopReached,
 	type DirectBatteryMode,
 	type PlanModeLatch,
 } from "./direct_output";
@@ -1094,6 +1095,14 @@ async function controlTickInner(host: Host): Promise<void> {
 			directPlanLatch = latched.latch;
 			mode = latched.mode;
 			reasonDe = latched.reasonDe;
+		}
+		if (mode === "charge" && !manual.charge && !topOff.charge) {
+			const stopSoc = await readRelNumber(host, BAT.runtime.priceChargeStopSocPct);
+			if (planChargeStopReached({ stopSocPct: stopSoc, socPct: soc, planFresh: freshPricePlan })) {
+				mode = "hold";
+				directPlanLatch = null;
+				reasonDe = `Planziel dieser Viertelstunde erreicht (${Math.round(stopSoc!)} %) — Netzladen beendet, Batterie wird gehalten.`;
+			}
 		}
 		const ceiling = snapshot.limits.maxSocPct ?? 100;
 		if (mode === "charge" && soc != null && soc >= ceiling) {

@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { planBatteryPriceBridge, priceTopOffUntilIso, priceHoldUntilIso, type PriceBridgeInput } from "./battery_price_bridge";
+import { planBatteryPriceBridge, priceChargeStopSocPct, priceTopOffUntilIso, priceHoldUntilIso, type PriceBridgeInput } from "./battery_price_bridge";
 import { directChargePowerW, topOffChargeThrough } from "../../../addons/battery/direct_output";
 
 const Q = 900_000;
@@ -254,5 +254,26 @@ describe("Nacht 26./27.12.: kleine Nachladung bei fast gleichen Preisen", () => 
 			}
 		}
 		assert.ok(charged >= 1, "Nachladung findet in der Nacht statt");
+	});
+});
+
+describe("priceChargeStopSocPct (Fall 27.12. 07:15)", () => {
+	const q = (h: number, m: number) => new Date(Date.UTC(2026, 11, 27, h, m)).toISOString();
+	const bridge = {
+		usable: true,
+		slotActions: [
+			{ startIso: q(6, 15), endIso: q(6, 30), action: "grid_charge", gridKwh: 0.41, socEndPct: 22 },
+			{ startIso: q(6, 30), endIso: q(6, 45), action: "hold", gridKwh: 0, socEndPct: 22 },
+			{ startIso: q(6, 45), endIso: q(7, 0), action: "grid_charge", gridKwh: 1, socEndPct: 32 },
+		],
+	} as never;
+	it("aktuelle Ladeviertelstunde liefert ihr Ziel", () => {
+		assert.equal(priceChargeStopSocPct(bridge, Date.parse(q(6, 20))), 22);
+	});
+	it("Halte-Viertelstunde: kein Laden-Ziel", () => {
+		assert.equal(priceChargeStopSocPct(bridge, Date.parse(q(6, 35))), null);
+	});
+	it("kurz vor der nächsten Ladeviertelstunde gilt schon deren Ziel", () => {
+		assert.equal(priceChargeStopSocPct(bridge, Date.parse(q(6, 44)) + 30_000), 32);
 	});
 });

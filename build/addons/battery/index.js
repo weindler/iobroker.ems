@@ -896,6 +896,14 @@ async function controlTickInner(host) {
             mode = latched.mode;
             reasonDe = latched.reasonDe;
         }
+        if (mode === "charge" && !manual.charge && !topOff.charge) {
+            const stopSoc = await readRelNumber(host, ensure_states_1.BAT.runtime.priceChargeStopSocPct);
+            if ((0, direct_output_1.planChargeStopReached)({ stopSocPct: stopSoc, socPct: soc, planFresh: freshPricePlan })) {
+                mode = "hold";
+                directPlanLatch = null;
+                reasonDe = `Planziel dieser Viertelstunde erreicht (${Math.round(stopSoc)} %) — Netzladen beendet, Batterie wird gehalten.`;
+            }
+        }
         const ceiling = snapshot.limits.maxSocPct ?? 100;
         if (mode === "charge" && soc != null && soc >= ceiling) {
             mode = "normal";

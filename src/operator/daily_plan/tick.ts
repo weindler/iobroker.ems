@@ -75,7 +75,7 @@ import {
 	type PlanActualSample,
 } from "./unified/materiality";
 import { freezeCurrentQuarterAllocations, quarterReplanDue } from "./unified/quarter_freeze";
-import { priceHoldUntilIso, priceTopOffUntilIso } from "./unified/battery_price_bridge";
+import { priceChargeStopSocPct, priceHoldUntilIso, priceTopOffUntilIso } from "./unified/battery_price_bridge";
 import { climateDemandDigest } from "../planning/climate_predictive";
 import type { UnifiedClimateUnitInput, UnifiedDayPlan, UnifiedDayPlannerInput } from "./unified/types";
 
@@ -1172,6 +1172,7 @@ export async function runDailyPlanTick(
 					priceHoldUntilIso(lastUnifiedPlan.batteryPriceBridge, now.getTime()),
 				);
 				await setStateIfChanged(host, BAT.runtime.priceTopOffUntilIso, priceTopOffUntilIso(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
+				await setOptionalNumberIfChanged(host, BAT.runtime.priceChargeStopSocPct, priceChargeStopSocPct(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
 				await host.setStateAsync(BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
 			}
 		} catch (e) {
@@ -1673,6 +1674,7 @@ export async function runDailyPlanTick(
 				await setStateIfChanged(host, BAT.runtime.priceHoldUntilIso, "");
 				await setOptionalNumberIfChanged(host, BAT.runtime.priceTargetSocPct, null);
 				await setStateIfChanged(host, BAT.runtime.priceTopOffUntilIso, "");
+				await setOptionalNumberIfChanged(host, BAT.runtime.priceChargeStopSocPct, null);
 			const disposition = assessUnifiedReplanFailure({
 				nowMs: now.getTime(),
 				lastUnifiedPlan,
@@ -1723,6 +1725,7 @@ export async function runDailyPlanTick(
 		const holdUntil = priceHoldUntilIso(bridgeHold, now.getTime());
 		await setStateIfChanged(host, BAT.runtime.priceHoldUntilIso, holdUntil);
 		await setStateIfChanged(host, BAT.runtime.priceTopOffUntilIso, priceTopOffUntilIso(bridgeHold, now.getTime()));
+		await setOptionalNumberIfChanged(host, BAT.runtime.priceChargeStopSocPct, priceChargeStopSocPct(bridgeHold, now.getTime()));
 		await setOptionalNumberIfChanged(host, BAT.runtime.priceTargetSocPct,
 			bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);
 		await host.setStateAsync(BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });

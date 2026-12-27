@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	plannedChargeW,
+	planChargeStopReached,
 	DIRECT_OUTPUT_INITIAL,
 	DIRECT_RECONNECT_GRACE_MS,
 	DIRECT_REWRITE_MIN_MS,
@@ -263,5 +264,17 @@ describe("plannedChargeW (Fall 27.12. 07:15: 0,4 kWh geplant, voll geladen)", ()
 	it("ohne Planleistung: volle Kurve, Kleinstleistung angehoben", () => {
 		assert.equal(plannedChargeW({ curveW: 4200, plannedW: null, fromPlan: true }), 4200);
 		assert.equal(plannedChargeW({ curveW: 4200, plannedW: 80, fromPlan: true }), 300);
+	});
+});
+
+describe("planChargeStopReached (Fall 27.12.: Ziel 22 %, lud weiter)", () => {
+	it("stoppt bei Erreichen des Viertelstunden-Ziels", () => {
+		assert.equal(planChargeStopReached({ stopSocPct: 21.8, socPct: 21, planFresh: true }), false);
+		assert.equal(planChargeStopReached({ stopSocPct: 21.8, socPct: 22, planFresh: true }), true);
+		assert.equal(planChargeStopReached({ stopSocPct: 22, socPct: 23, planFresh: true }), true);
+	});
+	it("kein Stopp ohne frischen Plan oder ohne Ziel", () => {
+		assert.equal(planChargeStopReached({ stopSocPct: 22, socPct: 25, planFresh: false }), false);
+		assert.equal(planChargeStopReached({ stopSocPct: null, socPct: 25, planFresh: true }), false);
 	});
 });

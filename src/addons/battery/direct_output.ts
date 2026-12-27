@@ -400,3 +400,13 @@ export function plannedChargeW(input: { curveW: number; plannedW: number | null;
 
 /** Untergrenze, damit die Sonnen nicht mit Kleinstleistung „lädt“. */
 export const PLANNED_CHARGE_MIN_W = 300;
+
+/**
+ * Geplantes Netzladen beenden, sobald der Ladestand erreicht ist, den die Rechnung für diese Viertelstunde
+ * vorsieht (Fall 27.12., 07:15: Plan „bis 22 %“, Batterie lud weiter). Danach wird gehalten — nicht entladen —
+ * bis die nächste Viertelstunde neu entscheidet. Pflege-Volladung und manuelles Laden sind ausgenommen.
+ */
+export function planChargeStopReached(input: { stopSocPct: number | null; socPct: number | null; planFresh: boolean }): boolean {
+	if (!input.planFresh || input.stopSocPct == null || input.socPct == null) return false;
+	return input.socPct >= Math.min(100, input.stopSocPct) - 0.5;
+}

@@ -1049,6 +1049,7 @@ async function runDailyPlanTick(host, forecastPlan) {
             if (lastUnifiedPlan?.batteryPriceBridge && lastReplanAtMs != null && now.getTime() - lastReplanAtMs < 30 * 60_000) {
                 await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, (0, battery_price_bridge_1.priceHoldUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
                 await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, (0, battery_price_bridge_1.priceTopOffUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
+                await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceChargeStopSocPct, (0, battery_price_bridge_1.priceChargeStopSocPct)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
                 await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
             }
         }
@@ -1504,6 +1505,7 @@ async function runDailyPlanTick(host, forecastPlan) {
             await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, "");
             await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceTargetSocPct, null);
             await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, "");
+            await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceChargeStopSocPct, null);
             const disposition = (0, replan_failure_1.assessUnifiedReplanFailure)({
                 nowMs: now.getTime(),
                 lastUnifiedPlan,
@@ -1550,6 +1552,7 @@ async function runDailyPlanTick(host, forecastPlan) {
         const holdUntil = (0, battery_price_bridge_1.priceHoldUntilIso)(bridgeHold, now.getTime());
         await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, holdUntil);
         await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, (0, battery_price_bridge_1.priceTopOffUntilIso)(bridgeHold, now.getTime()));
+        await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceChargeStopSocPct, (0, battery_price_bridge_1.priceChargeStopSocPct)(bridgeHold, now.getTime()));
         await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceTargetSocPct, bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);
         await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
         await (0, state_write_1.setStateIfChanged)(host, states_1.DAILY_PLAN_STATE_IDS.status, plan.status);

@@ -8,6 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Batterie: Geplantes Netzladen hört auf, sobald der Ladestand erreicht ist, den der Plan für die Viertelstunde vorsieht; danach wird gehalten statt weitergeladen. Neuer Datenpunkt „Netzladen dieser Viertelstunde bis“. Pflege-Volladung und manuelles Laden sind ausgenommen.
+
 - Batterie: Geplantes Netzladen lädt nur noch so viel, wie der Plan für die Viertelstunde vorsieht (vorher immer volle Leistung, dadurch über das Ziel hinaus). Pflege-Volladung und manuelles Laden bleiben bei voller Leistung.
 
 - Netzladung wird wirklich ausgeführt: Neu geplant wird bis zu 90 s vor Viertelbeginn; „jetzt laden“ landete in der gerade endenden Viertelstunde und wurde nie ausgeführt (Fall 27.12.: alle 15 Minuten „Netzladen 07:00–07:15“ geplant, ohne zu laden). Jetzt zählt in diesem Fall die nächste Viertelstunde als „jetzt“.

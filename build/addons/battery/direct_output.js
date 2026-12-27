@@ -28,6 +28,7 @@ exports.sonnenDeviceFault = sonnenDeviceFault;
 exports.latchPlanMode = latchPlanMode;
 exports.topOffChargeThrough = topOffChargeThrough;
 exports.plannedChargeW = plannedChargeW;
+exports.planChargeStopReached = planChargeStopReached;
 /** Mindestabstand zwischen zwei Writes auf denselben Datenpunkt. */
 exports.DIRECT_REWRITE_MIN_MS = 30_000;
 /** Nach dem Wiederverbinden der Sonnen erst kurz abwarten, bis die Werte wieder stimmen. */
@@ -302,3 +303,13 @@ function plannedChargeW(input) {
 }
 /** Untergrenze, damit die Sonnen nicht mit Kleinstleistung „lädt“. */
 exports.PLANNED_CHARGE_MIN_W = 300;
+/**
+ * Geplantes Netzladen beenden, sobald der Ladestand erreicht ist, den die Rechnung für diese Viertelstunde
+ * vorsieht (Fall 27.12., 07:15: Plan „bis 22 %“, Batterie lud weiter). Danach wird gehalten — nicht entladen —
+ * bis die nächste Viertelstunde neu entscheidet. Pflege-Volladung und manuelles Laden sind ausgenommen.
+ */
+function planChargeStopReached(input) {
+    if (!input.planFresh || input.stopSocPct == null || input.socPct == null)
+        return false;
+    return input.socPct >= Math.min(100, input.stopSocPct) - 0.5;
+}

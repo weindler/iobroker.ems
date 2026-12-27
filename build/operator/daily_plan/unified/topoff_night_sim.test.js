@@ -250,3 +250,23 @@ const direct_output_2 = require("../../../addons/battery/direct_output");
         strict_1.default.ok(charged >= 1, "Nachladung findet in der Nacht statt");
     });
 });
+(0, node_test_1.describe)("priceChargeStopSocPct (Fall 27.12. 07:15)", () => {
+    const q = (h, m) => new Date(Date.UTC(2026, 11, 27, h, m)).toISOString();
+    const bridge = {
+        usable: true,
+        slotActions: [
+            { startIso: q(6, 15), endIso: q(6, 30), action: "grid_charge", gridKwh: 0.41, socEndPct: 22 },
+            { startIso: q(6, 30), endIso: q(6, 45), action: "hold", gridKwh: 0, socEndPct: 22 },
+            { startIso: q(6, 45), endIso: q(7, 0), action: "grid_charge", gridKwh: 1, socEndPct: 32 },
+        ],
+    };
+    (0, node_test_1.it)("aktuelle Ladeviertelstunde liefert ihr Ziel", () => {
+        strict_1.default.equal((0, battery_price_bridge_1.priceChargeStopSocPct)(bridge, Date.parse(q(6, 20))), 22);
+    });
+    (0, node_test_1.it)("Halte-Viertelstunde: kein Laden-Ziel", () => {
+        strict_1.default.equal((0, battery_price_bridge_1.priceChargeStopSocPct)(bridge, Date.parse(q(6, 35))), null);
+    });
+    (0, node_test_1.it)("kurz vor der nächsten Ladeviertelstunde gilt schon deren Ziel", () => {
+        strict_1.default.equal((0, battery_price_bridge_1.priceChargeStopSocPct)(bridge, Date.parse(q(6, 44)) + 30_000), 32);
+    });
+});

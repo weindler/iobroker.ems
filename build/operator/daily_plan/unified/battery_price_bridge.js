@@ -4,6 +4,7 @@ exports.PRICE_HOLD_LOOKAHEAD_MS = exports.CHEAP_TOPOFF_FINISH_SOC_PCT = exports.
 exports.planBatteryPriceBridge = planBatteryPriceBridge;
 exports.cheapTopOffCheck = cheapTopOffCheck;
 exports.priceTopOffUntilIso = priceTopOffUntilIso;
+exports.priceChargeStopSocPct = priceChargeStopSocPct;
 exports.priceHoldUntilIso = priceHoldUntilIso;
 /** Preisbrücke aus bekannten Viertelstunden. Keine Gerätebefehle. */
 const direct_output_1 = require("../../../addons/battery/direct_output");
@@ -583,6 +584,26 @@ function priceTopOffUntilIso(bridge, nowMs) {
  * Halten nachführt (Fall 24.12., 05:00:03: noch „nicht halten“ gelesen → 15 Minuten Entladen bei 16 ct).
  */
 exports.PRICE_HOLD_LOOKAHEAD_MS = 120_000;
+/**
+ * Ladestand, bei dem geplantes Netzladen in dieser Viertelstunde aufhört (Endstand der Rechnung),
+ * null = keine Netzladung jetzt. Fall 27.12., 07:15: Plan „bis 22 %“, geladen wurde aber weiter.
+ * In den letzten 2 Minuten zählt auch die nächste Ladeviertelstunde mit (höherer Wert), damit der
+ * Übergang nicht kurz stoppt, bevor der Planungs-Takt nachgeführt hat.
+ */
+function priceChargeStopSocPct(bridge, nowMs) {
+    if (!bridge?.usable || !bridge.slotActions?.length)
+        return null;
+    let best = null;
+    for (const a of bridge.slotActions) {
+        const s = Date.parse(a.startIso), e = Date.parse(a.endIso);
+        const current = s <= nowMs && nowMs < e;
+        const next = s > nowMs && s - nowMs <= exports.PRICE_HOLD_LOOKAHEAD_MS;
+        if (!(current || next) || a.action !== "grid_charge" || typeof a.socEndPct !== "number")
+            continue;
+        best = best == null ? a.socEndPct : Math.max(best, a.socEndPct);
+    }
+    return best;
+}
 function priceHoldUntilIso(bridge, nowMs) {
     if (!bridge?.usable)
         return "";

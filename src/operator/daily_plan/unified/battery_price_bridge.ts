@@ -113,6 +113,13 @@ export function planBatteryPriceBridge(input: PriceBridgeInput): PriceBridgeDeci
 	return holdOnly.decision.usable ? holdOnly.decision : withGrid.decision;
 }
 
+/** Endet die laufende Viertelstunde in weniger als dieser Zeit, gilt die nächste als „jetzt“. */
+export const START_NOW_SKIP_MS = 180_000;
+/** Bis zu so vielen Viertelstunden voraus darf die Ladung auf „jetzt“ vorgezogen werden (6 h). */
+const START_NOW_MAX_SLOTS = 24;
+/** … wenn „jetzt“ höchstens so viel teurer ist als die gewählte Viertelstunde. */
+const START_NOW_FLAT_CT = 0.3;
+
 /** Toleranz: so viel teurer als der Tiefstpreis darf eine Viertelstunde im günstigen Ladefenster sein. */
 export const CHEAP_TOPOFF_WINDOW_CT = 1.5;
 /** Zeit (Viertelstunden) für den Zellausgleich des BMS bei 99 %, bevor es 100 % meldet. */
@@ -404,8 +411,18 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 		 * gleich jetzt anzufangen — sonst verschiebt jede Neuplanung den Beginn um eine Viertelstunde
 		 * (laden, halten, laden, halten …).
 		 */
-		const startNowOk = f > 0 && f <= 4 && plan[0]!.importCt! <= plan[f]!.importCt! + 0.5 + 1e-9;
-		const starts = startNowOk ? [0, f] : f >= 0 ? [f] : [];
+		// „Jetzt“ ist die nächste Viertelstunde, wenn die laufende gleich endet: Neu geplant wird bis zu
+		// 90 s vor Viertelbeginn — eine Ladung in der endenden Viertelstunde würde nie ausgeführt
+		// (Fall 27.12.: alle 15 Minuten „Netzladen 07:00–07:15“ geplant, aber nicht geladen).
+		const s0 = nSlots > 1 && Date.parse(plan[0]!.endIso) - input.nowMs <= START_NOW_SKIP_MS ? 1 : 0;
+		// Bei fast gleichen Preisen (Zehntel-Cent) springt die billigste Viertelstunde bei jeder Neuplanung
+		// woandershin und die Ladung findet nie statt (Fall 27.12.: geplant 06:00, dann 04:15, 03:00, 06:00 …).
+		// Ist „jetzt“ höchstens so viel teurer, wird jetzt angefangen.
+		const startNowOk =
+			f > s0 &&
+			f - s0 <= START_NOW_MAX_SLOTS &&
+			plan[s0]!.importCt! <= plan[f]!.importCt! + (f - s0 <= 4 ? 0.5 : START_NOW_FLAT_CT) + 1e-9;
+		const starts = startNowOk ? [s0, f] : f >= 0 ? [f] : [];
 		for (const f0 of starts) {
 			const f = f0;
 			if (!plan[f]!.gridAllowed || plan[f]!.forecast) continue;

@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Netzladung wird wirklich ausgeführt: Neu geplant wird bis zu 90 s vor Viertelbeginn; „jetzt laden“ landete in der gerade endenden Viertelstunde und wurde nie ausgeführt (Fall 27.12.: alle 15 Minuten „Netzladen 07:00–07:15“ geplant, ohne zu laden). Jetzt zählt in diesem Fall die nächste Viertelstunde als „jetzt“.
+- Bei fast gleichen Preisen (Zehntel-Cent) wandert die geplante Nachladung nicht mehr von Neuplanung zu Neuplanung (06:00 → 04:15 → 03:00 → 06:00 …): Ist die nächste Viertelstunde höchstens 0,3 ct teurer als die gewählte (bis 6 h voraus), wird gleich geladen.
+
 - Akkudoktor: Tibber-Aufschlag wird nur aus den neuesten 24 Stunden gelernt. Ändern sich Netzentgelte, Umlagen oder Steuern (1. Januar: 15,29 → 17,37 ct laut Tibber; spätere Stromsteuer-Senkung), stimmt die Prognose ab dem ersten Tag und mischt nicht alten und neuen Aufschlag.
 - Batteriestrategie: „Netzladen geplant“ oder „PV-Laden geplant“ statt immer „Laden geplant“ (stand auch da, wenn keine Netzladung geplant war).
 - Grafiken auf dem Handy: Antippen oder mit dem Finger darüberwischen zeigt die Werte (Preis, PV usw.), die am PC beim Darüberfahren mit der Maus erscheinen.

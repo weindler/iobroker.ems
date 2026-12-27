@@ -215,3 +215,44 @@ describe("Viertelbeginn 24.12. 05:00 (Log: Eigenverbrauch, Puffer 10 %, erst 05:
 		assert.equal(c.mode, "hold");
 	});
 });
+
+describe("Nacht 26./27.12.: kleine Nachladung bei fast gleichen Preisen", () => {
+	// Nacht ~15,5–16,2 ct (Zehntel-Cent-Unterschiede), 27.12. tagsüber 19–25,7 ct, 28.12. Prognose 13–14 ct
+	const NIGHT = [16.1, 15.9, 16.0, 15.7, 15.8, 15.5, 15.6, 15.6, 15.7, 15.5, 15.6, 15.8, 15.6, 15.5, 15.7, 15.8];
+	function inp(nowMs: number, soc: number): PriceBridgeInput {
+		const slots = [];
+		const start = Math.floor(nowMs / Q) * Q;
+		for (let t = start; t < Date.parse("2026-12-29T23:00:00Z"); t += Q) {
+			const h = (new Date(t).getUTCHours() + 1) % 24;
+			const day27 = t >= Date.parse("2026-12-27T06:00:00Z") && t < Date.parse("2026-12-27T23:00:00Z");
+			const night27 = t < Date.parse("2026-12-27T06:00:00Z");
+			const ct = night27 ? NIGHT[Math.floor(t / Q) % NIGHT.length]! : day27 ? (h < 13 ? 19.5 : h < 19 ? 25.5 : 21) : h < 15 ? 13.5 : 22;
+			slots.push({ startIso: new Date(t).toISOString(), endIso: new Date(t + Q).toISOString(), pvKwh: 0, houseKwh: HOUSE_KWH,
+				committedKwh: 0, importCt: ct, forecast: t >= Date.parse("2026-12-27T23:00:00Z"), gridAllowed: true });
+		}
+		return { nowMs, socPct: soc, capacityKwh: CAP, maxChargePowerW: 4200, minSocPct: 10, maxSocPct: 100, nightKwh: 2.7,
+			pvConfidencePct: 70, chargeEfficiency: 0.93, dischargeEfficiency: 0.93, wearCtPerKwh: 2, priceSource: "dynamic_tariff",
+			mode: "balanced", gentleCharge: true, cheapTopOff: null, slots };
+	}
+	it("Neuplanung 90 s vor Viertelbeginn legt die Ladung in die nächste Viertelstunde, nicht in die endende", () => {
+		const now = Date.parse("2026-12-27T01:43:30Z"); // 02:43:30 Uhr
+		const d = planBatteryPriceBridge(inp(now, 9));
+		assert.ok(d.usable && d.gridEnergyKwh > 0, d.reasonDe);
+		const acts = d.slotActions!;
+		assert.equal(acts[1]!.action, "grid_charge", `02:45 laden: ${acts.slice(0, 6).map(a => a.startIso.slice(11, 16) + a.action[0]).join(" ")}`);
+	});
+	it("Ladung wandert nicht von Neuplanung zu Neuplanung weiter (wird wirklich ausgeführt)", () => {
+		let soc = 9;
+		let charged = 0;
+		for (let t = Date.parse("2026-12-26T23:58:30Z"); t < Date.parse("2026-12-27T05:00:00Z"); t += Q) {
+			const d = planBatteryPriceBridge(inp(t, soc));
+			const next = d.slotActions?.[1];
+			if (next?.action === "grid_charge") {
+				const kwh = Math.min(1.05, ((100 - soc) / 100) * CAP);
+				soc += (kwh * 0.93 / CAP) * 100;
+				charged++;
+			}
+		}
+		assert.ok(charged >= 1, "Nachladung findet in der Nacht statt");
+	});
+});

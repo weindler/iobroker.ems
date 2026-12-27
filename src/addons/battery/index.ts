@@ -74,6 +74,7 @@ import {
 	chargeWithEvW,
 	latchPlanMode,
 	topOffChargeThrough,
+	plannedChargeW,
 	type DirectBatteryMode,
 	type PlanModeLatch,
 } from "./direct_output";
@@ -1101,10 +1102,14 @@ async function controlTickInner(host: Host): Promise<void> {
 		}
 		let chargeW =
 			mode === "charge"
-				? directChargePowerW({
-						maxChargeW: snapshot.limits.maxChargeW ?? 0,
-						socPct: soc,
-						gentle: config.gentleGridCharge,
+				? plannedChargeW({
+						curveW: directChargePowerW({
+							maxChargeW: snapshot.limits.maxChargeW ?? 0,
+							socPct: soc,
+							gentle: config.gentleGridCharge,
+						}),
+						plannedW: deviceIntent?.maxChargeW ?? null,
+						fromPlan: !manual.charge && !topOff.charge,
 					})
 				: 0;
 		if (mode === "charge" && evChargeShareLimited) {

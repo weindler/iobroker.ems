@@ -15,7 +15,7 @@
  * Neustart der Sonnen), wird der Sollzustand erneut geschrieben — mit Mindestabstand.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PLAN_MODE_SLOT_MS = exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
+exports.PLANNED_CHARGE_MIN_W = exports.PLAN_MODE_SLOT_MS = exports.DIRECT_OUTPUT_INITIAL = exports.BACKUP_BUFFER_MIN_PCT = exports.DIRECT_SYNC_MAX_AGE_MS = exports.DIRECT_RECONNECT_GRACE_MS = exports.DIRECT_REWRITE_MIN_MS = void 0;
 exports.gentleChargeFactor = gentleChargeFactor;
 exports.directChargePowerW = directChargePowerW;
 exports.estimateChargeMinutes = estimateChargeMinutes;
@@ -27,6 +27,7 @@ exports.sonnenPrefixFromStateId = sonnenPrefixFromStateId;
 exports.sonnenDeviceFault = sonnenDeviceFault;
 exports.latchPlanMode = latchPlanMode;
 exports.topOffChargeThrough = topOffChargeThrough;
+exports.plannedChargeW = plannedChargeW;
 /** Mindestabstand zwischen zwei Writes auf denselben Datenpunkt. */
 exports.DIRECT_REWRITE_MIN_MS = 30_000;
 /** Nach dem Wiederverbinden der Sonnen erst kurz abwarten, bis die Werte wieder stimmen. */
@@ -288,3 +289,16 @@ function topOffChargeThrough(input) {
         reasonDe: `Pflege-Volladung: lädt ohne Unterbrechung bis 100 % (längstens bis ${hhmm} Uhr).`,
     };
 }
+/**
+ * Ladeleistung bei geplantem Netzladen: so viel, wie der Plan für diese Viertelstunde vorsieht (höchstens die
+ * Ladekurve). Vorher wurde immer mit voller Leistung geladen — plante die Rechnung 0,4 kWh, kamen 1,05 kWh
+ * (Fall 27.12., 07:15: Ziel 22 %, geladen weiter Richtung 30 %). Pflege-Volladung und manuelles Laden
+ * laden weiter mit voller Leistung nach Ladekurve.
+ */
+function plannedChargeW(input) {
+    if (!input.fromPlan || input.plannedW == null || !Number.isFinite(input.plannedW) || input.plannedW <= 0)
+        return input.curveW;
+    return Math.min(input.curveW, Math.max(exports.PLANNED_CHARGE_MIN_W, Math.round(input.plannedW)));
+}
+/** Untergrenze, damit die Sonnen nicht mit Kleinstleistung „lädt“. */
+exports.PLANNED_CHARGE_MIN_W = 300;

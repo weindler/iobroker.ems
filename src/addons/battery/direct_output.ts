@@ -386,3 +386,17 @@ export function topOffChargeThrough(input: {
 		reasonDe: `Pflege-Volladung: lädt ohne Unterbrechung bis 100 % (längstens bis ${hhmm} Uhr).`,
 	};
 }
+
+/**
+ * Ladeleistung bei geplantem Netzladen: so viel, wie der Plan für diese Viertelstunde vorsieht (höchstens die
+ * Ladekurve). Vorher wurde immer mit voller Leistung geladen — plante die Rechnung 0,4 kWh, kamen 1,05 kWh
+ * (Fall 27.12., 07:15: Ziel 22 %, geladen weiter Richtung 30 %). Pflege-Volladung und manuelles Laden
+ * laden weiter mit voller Leistung nach Ladekurve.
+ */
+export function plannedChargeW(input: { curveW: number; plannedW: number | null; fromPlan: boolean }): number {
+	if (!input.fromPlan || input.plannedW == null || !Number.isFinite(input.plannedW) || input.plannedW <= 0) return input.curveW;
+	return Math.min(input.curveW, Math.max(PLANNED_CHARGE_MIN_W, Math.round(input.plannedW)));
+}
+
+/** Untergrenze, damit die Sonnen nicht mit Kleinstleistung „lädt“. */
+export const PLANNED_CHARGE_MIN_W = 300;

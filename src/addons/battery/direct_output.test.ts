@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	plannedChargeW,
 	DIRECT_OUTPUT_INITIAL,
 	DIRECT_RECONNECT_GRACE_MS,
 	DIRECT_REWRITE_MIN_MS,
@@ -246,5 +247,21 @@ describe("Ladebefehl nur senden, wenn er älter als Moduswechsel/Neustart ist", 
 		const st = { ...DIRECT_OUTPUT_INITIAL, reconnectedAtMs: 8000 };
 		const s = planDirectOutputStep(L, a, cfg, st, 8000 + DIRECT_RECONNECT_GRACE_MS + 1);
 		assert.deepEqual(s.writes, [{ kind: "charge_power", value: 4200 }]);
+	});
+});
+
+describe("plannedChargeW (Fall 27.12. 07:15: 0,4 kWh geplant, voll geladen)", () => {
+	it("lädt nur so viel wie die Viertelstunde vorsieht", () => {
+		assert.equal(plannedChargeW({ curveW: 4200, plannedW: 1648, fromPlan: true }), 1648);
+	});
+	it("nie mehr als die Ladekurve", () => {
+		assert.equal(plannedChargeW({ curveW: 2100, plannedW: 4164, fromPlan: true }), 2100);
+	});
+	it("Pflege-Volladung / manuell: volle Kurve", () => {
+		assert.equal(plannedChargeW({ curveW: 4200, plannedW: 1648, fromPlan: false }), 4200);
+	});
+	it("ohne Planleistung: volle Kurve, Kleinstleistung angehoben", () => {
+		assert.equal(plannedChargeW({ curveW: 4200, plannedW: null, fromPlan: true }), 4200);
+		assert.equal(plannedChargeW({ curveW: 4200, plannedW: 80, fromPlan: true }), 300);
 	});
 });

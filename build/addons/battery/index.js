@@ -902,10 +902,14 @@ async function controlTickInner(host) {
             reasonDe = `Obergrenze ${Math.round(ceiling)} % erreicht — kein Netzladen.`;
         }
         let chargeW = mode === "charge"
-            ? (0, direct_output_1.directChargePowerW)({
-                maxChargeW: snapshot.limits.maxChargeW ?? 0,
-                socPct: soc,
-                gentle: config.gentleGridCharge,
+            ? (0, direct_output_1.plannedChargeW)({
+                curveW: (0, direct_output_1.directChargePowerW)({
+                    maxChargeW: snapshot.limits.maxChargeW ?? 0,
+                    socPct: soc,
+                    gentle: config.gentleGridCharge,
+                }),
+                plannedW: deviceIntent?.maxChargeW ?? null,
+                fromPlan: !manual.charge && !topOff.charge,
             })
             : 0;
         if (mode === "charge" && evChargeShareLimited) {

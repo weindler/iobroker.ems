@@ -179,3 +179,18 @@ const base = {
         strict_1.default.deepEqual(s.writes, [{ kind: "charge_power", value: 4200 }]);
     });
 });
+(0, node_test_1.describe)("plannedChargeW (Fall 27.12. 07:15: 0,4 kWh geplant, voll geladen)", () => {
+    (0, node_test_1.it)("lädt nur so viel wie die Viertelstunde vorsieht", () => {
+        strict_1.default.equal((0, direct_output_1.plannedChargeW)({ curveW: 4200, plannedW: 1648, fromPlan: true }), 1648);
+    });
+    (0, node_test_1.it)("nie mehr als die Ladekurve", () => {
+        strict_1.default.equal((0, direct_output_1.plannedChargeW)({ curveW: 2100, plannedW: 4164, fromPlan: true }), 2100);
+    });
+    (0, node_test_1.it)("Pflege-Volladung / manuell: volle Kurve", () => {
+        strict_1.default.equal((0, direct_output_1.plannedChargeW)({ curveW: 4200, plannedW: 1648, fromPlan: false }), 4200);
+    });
+    (0, node_test_1.it)("ohne Planleistung: volle Kurve, Kleinstleistung angehoben", () => {
+        strict_1.default.equal((0, direct_output_1.plannedChargeW)({ curveW: 4200, plannedW: null, fromPlan: true }), 4200);
+        strict_1.default.equal((0, direct_output_1.plannedChargeW)({ curveW: 4200, plannedW: 80, fromPlan: true }), 300);
+    });
+});

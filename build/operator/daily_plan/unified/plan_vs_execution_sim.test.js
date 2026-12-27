@@ -140,12 +140,13 @@ function simulate(sc) {
         else {
             intent = (0, daily_plan_1.deviceIntentFromDailyPlan)(ctx, now);
         }
+        const evW = sc.ev && now >= Date.parse(sc.ev.fromIso) && now < Date.parse(sc.ev.toIso) ? sc.ev.powerW : 0;
         const d = (0, direct_decide_1.decideDirectBattery)({
             nowMs: now, socPct: soc, intent, currentlyCharging: lastMode === "charge", planFresh: fresh,
             manual: { charge: false, statusDe: "Aus." }, topOffUntilIso: dp.topOffUntil, topOffLatched,
-            chargeStopSocPct: dp.stop, planLatch: latch, evHold: false,
+            chargeStopSocPct: dp.stop, planLatch: latch, evHold: evW >= 1000,
             holdSignals: { constraintHoldFresh: false, evChargeHold: false, holdPlanned: intent.action === "hold" && intent.source !== "price_bridge" },
-            maxSocPct: 100, maxChargeW: MAX_W, gentle: true, ev: { powerW: null, gridLimitW: 30_000 },
+            maxSocPct: 100, maxChargeW: MAX_W, gentle: true, ev: { powerW: evW, gridLimitW: sc.gridLimitW ?? 30_000 },
         });
         latch = d.planLatch;
         topOffLatched = d.topOffLatched;
@@ -158,7 +159,7 @@ function simulate(sc) {
                 L = {
                     startMs: qs, local: new Date(qs).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }),
                     action: act?.action ?? "-", socEndPlan: act?.socEndPct ?? null, actions: new Set(), socEndsPlan: new Set(),
-                    socStart: trueKwh / CAP * 100, socEnd: 0, gridKwh: 0, dischargeKwh: 0, modes: new Set(), topOff: false, reasons: new Set(),
+                    socStart: trueKwh / CAP * 100, socEnd: 0, gridKwh: 0, dischargeKwh: 0, modes: new Set(), topOff: false, reasons: new Set(), maxGridW: 0, ev: false,
                 };
                 logs.set(qs, L);
             }
@@ -188,12 +189,17 @@ function simulate(sc) {
                 }
             }
             L.socEnd = trueKwh / CAP * 100;
+            const batGridW = d.mode === "charge" ? d.chargeW : 0;
+            const houseFromGridW = d.mode === "normal" && trueKwh > CAP * BUFFER / 100 ? 0 : Math.max(0, houseW(now) - (sc.pvW?.(now) ?? 0));
+            L.maxGridW = Math.max(L.maxGridW, evW + batGridW + houseFromGridW);
+            if (evW > 0)
+                L.ev = true;
         }
     }
     return [...logs.values()].sort((a, b) => a.startMs - b.startMs);
 }
 function trace(logs) {
-    return logs.map(l => `${l.local} plan=${[...l.actions].join("/")}${l.socEndPlan != null ? `→${l.socEndPlan}%` : ""} ist=${[...l.modes].join("/")} ${l.socStart.toFixed(1)}→${l.socEnd.toFixed(1)}% netz=${l.gridKwh.toFixed(2)} ent=${l.dischargeKwh.toFixed(2)}${process.env.SIM_DEBUG ? " | " + [...l.reasons].join(" ; ") : ""}`).join("\n");
+    return logs.map(l => `${l.local} plan=${[...l.actions].join("/")}${l.socEndPlan != null ? `→${l.socEndPlan}%` : ""} ist=${[...l.modes].join("/")} ${l.socStart.toFixed(1)}→${l.socEnd.toFixed(1)}% netz=${l.gridKwh.toFixed(2)} ent=${l.dischargeKwh.toFixed(2)}${l.ev ? ` auto netz max=${(l.maxGridW / 1000).toFixed(1)} kW` : ""}${process.env.SIM_DEBUG ? " | " + [...l.reasons].join(" ; ") : ""}`).join("\n");
 }
 /** Abweichungen Plan ↔ Ausführung je Viertelstunde. */
 function mismatches(logs) {
@@ -293,4 +299,32 @@ const SCENARIOS = [
         strict_1.default.ok(afterStart.every(l => l.dischargeKwh < 0.01), `kein Entladen bei billigem Strom nach Ladebeginn:\n${t}`);
         strict_1.default.deepEqual(mismatches(logs), [], t);
     });
+    // Auto lädt in der Nacht aus dem Netz (Grid Rewards / Sofortladen), Batterie soll laut Plan laden.
+    const evNight = { fromIso: "2026-12-28T23:30:00Z", toIso: "2026-12-29T03:30:00Z" };
+    for (const c of [
+        { powerW: 11_000, limitW: 30_000, name: "Auto 11 kW, Hausanschluss 30 kW" },
+        { powerW: 22_000, limitW: 30_000, name: "Auto 22 kW, Hausanschluss 30 kW" },
+        { powerW: 11_000, limitW: 14_000, name: "Auto 11 kW, knappe Grenze 14 kW" },
+        { powerW: 13_500, limitW: 14_000, name: "Auto 13,5 kW, Grenze 14 kW (kein Platz für die Batterie)" },
+    ]) {
+        (0, node_test_1.it)(`Auto und Batterie laden gleichzeitig: ${c.name} — Grenze nie überschritten`, () => {
+            const logs = simulate({
+                name: c.name, startIso: "2026-12-28T21:00:00Z", endIso: "2026-12-29T16:00:00Z", socPct: 20,
+                price: priceWinter, pvW: pvWinter, ev: { ...evNight, powerW: c.powerW }, gridLimitW: c.limitW,
+            });
+            const t = trace(logs);
+            if (process.env.SIM_DEBUG)
+                console.log(`### ${c.name}\n${t}`);
+            const over = logs.filter(l => l.maxGridW > c.limitW);
+            strict_1.default.deepEqual(over.map(l => `${l.local}: ${(l.maxGridW / 1000).toFixed(1)} kW`), [], `Hausanschluss überschritten:\n${t}`);
+            // Während das Auto lädt, entlädt die Hausbatterie nie ins Netz-Laden des Autos.
+            const evDischarge = logs.filter(l => l.ev && l.dischargeKwh > 0.01);
+            strict_1.default.deepEqual(evDischarge.map(l => l.local), [], `Batterie entlädt, während das Auto lädt:\n${t}`);
+            // Wenn genug Platz ist: Batterie lädt trotzdem wie geplant (Abweichungsprüfung wie oben).
+            if (c.limitW - c.powerW - 1500 >= MAX_W)
+                strict_1.default.deepEqual(mismatches(logs), [], t);
+            else
+                strict_1.default.ok(logs.filter(l => l.ev).every(l => !l.modes.has("normal")), `nie Eigenverbrauch, solange das Auto lädt:\n${t}`);
+        });
+    }
 });

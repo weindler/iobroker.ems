@@ -8,6 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Batterie: Sicherheitsabstand für Netzladen korrigiert — der Verschleiß wurde doppelt gezählt (2,9 ct statt 2 ct je kWh bei 15 ct Nachtpreis). Vorhergesagte Preise zählen 1,5 ct weniger als echte Tibber-Preise.
+
 - Neu: Tagessimulation „Plan gegen Ausführung“ als Test — Planung und Steuerung laufen mit dem echten Code Viertelstunde für Viertelstunde über ganze Tage (Nachladung, Nachtladung, Halten, Pflege-Volladung mit hängendem BMS) und jede Abweichung ist ein Fehler.
 - Batterie: Gefundene Abweichungen behoben: Laufende Viertelstunde wurde als volle Viertelstunde eingerechnet (Ziel-Ladestände bis 10 % zu hoch); nach Erreichen des Ladeziels kurz Eigenverbrauch statt Halten; Zwischen-Replan ohne Preisrechnung hob „Halten“ mitten in der Viertelstunde auf; eingefrorene Viertelstunde übernahm das Ziel des neuen Plans.
 

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PRICE_HOLD_LOOKAHEAD_MS = exports.CHEAP_TOPOFF_FINISH_SOC_PCT = exports.CHEAP_TOPOFF_BALANCE_SLOTS = exports.CHEAP_TOPOFF_WINDOW_CT = exports.START_NOW_SKIP_MS = exports.GRID_SLOT_MIN_KWH = exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
+exports.FORECAST_DISCOUNT_CT = exports.MARGIN_MIN_CT = exports.PRICE_HOLD_LOOKAHEAD_MS = exports.CHEAP_TOPOFF_FINISH_SOC_PCT = exports.CHEAP_TOPOFF_BALANCE_SLOTS = exports.CHEAP_TOPOFF_WINDOW_CT = exports.START_NOW_SKIP_MS = exports.GRID_SLOT_MIN_KWH = exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
 exports.planBatteryPriceBridge = planBatteryPriceBridge;
 exports.cheapTopOffCheck = cheapTopOffCheck;
 exports.priceTopOffUntilIso = priceTopOffUntilIso;
@@ -287,7 +287,10 @@ function planBridgeCore(input, allowGrid, topOff) {
         : cMaxKwh;
     const eps = 1e-9;
     const modeFactor = input.mode === "eco" ? 2 : input.mode === "comfort" ? 0.5 : 1;
-    const rawMargin = Math.max(2, 0.05 * Math.min(...plan.map(s => s.importCt)) / (etaC * etaD) + wearCt);
+    // Sicherheitsabstand je kWh Netzladung (27.12.): früher max(2, 5 % + Verschleiß) — der Verschleiß war
+    // damit doppelt gezählt (steht schon in den Kosten je entladener kWh). Jetzt nur noch 5 % vom
+    // Ladepreis nach Verlusten, mindestens 2 ct. Unsicherheit der Vorhersage steckt in FORECAST_DISCOUNT_CT.
+    const rawMargin = Math.max(exports.MARGIN_MIN_CT, 0.05 * Math.min(...plan.map(s => s.importCt)) / (etaC * etaD));
     const marginCt = rawMargin * modeFactor;
     const minPrice = Math.min(...plan.map(s => s.importCt));
     const terminalCtPerKwhStored = minPrice * etaD;
@@ -320,7 +323,10 @@ function planBridgeCore(input, allowGrid, topOff) {
         if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k + dS / step / 2) * (i === 0 ? rem0 : 1) + eps)
             return null;
         const net = demand[i] + inKwh - out;
-        const cost = (net > 0 ? net * s.importCt : net * exportCt) + wearCt * out + marginCt * gridPart;
+        // Vorhergesagte Preise zählen etwas weniger: Strom für eine vorhergesagte Hochpreisphase vorzuladen
+        // muss sich auch lohnen, wenn die Vorhersage ein Stück daneben liegt. Echte Tibber-Preise voll.
+        const importCt = s.forecast ? s.importCt - exports.FORECAST_DISCOUNT_CT : s.importCt;
+        const cost = (net > 0 ? net * importCt : net * exportCt) + wearCt * out + marginCt * gridPart;
         return { cost, flow: { dS, input: inKwh, out, gridPart } };
     };
     const startE = cap * input.socPct / 100;
@@ -601,6 +607,10 @@ exports.PRICE_HOLD_LOOKAHEAD_MS = 120_000;
  * In den letzten 2 Minuten zählt auch die nächste Ladeviertelstunde mit (höherer Wert), damit der
  * Übergang nicht kurz stoppt, bevor der Planungs-Takt nachgeführt hat.
  */
+/** Kleinster Sicherheitsabstand je kWh Netzladung (ct). */
+exports.MARGIN_MIN_CT = 2;
+/** Abschlag auf vorhergesagte Preise (ct/kWh) — später aus dem gemessenen Vorhersagefehler (Stufe 1/2). */
+exports.FORECAST_DISCOUNT_CT = 1.5;
 function priceChargeStopSocPct(bridge, nowMs) {
     if (!bridge?.usable || !bridge.slotActions?.length)
         return null;

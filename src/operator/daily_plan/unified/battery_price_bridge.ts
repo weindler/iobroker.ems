@@ -333,7 +333,10 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 			: cMaxKwh;
 	const eps = 1e-9;
 	const modeFactor = input.mode === "eco" ? 2 : input.mode === "comfort" ? 0.5 : 1;
-	const rawMargin = Math.max(2, 0.05 * Math.min(...plan.map(s => s.importCt!)) / (etaC * etaD) + wearCt);
+	// Sicherheitsabstand je kWh Netzladung (27.12.): früher max(2, 5 % + Verschleiß) — der Verschleiß war
+	// damit doppelt gezählt (steht schon in den Kosten je entladener kWh). Jetzt nur noch 5 % vom
+	// Ladepreis nach Verlusten, mindestens 2 ct. Unsicherheit der Vorhersage steckt in FORECAST_DISCOUNT_CT.
+	const rawMargin = Math.max(MARGIN_MIN_CT, 0.05 * Math.min(...plan.map(s => s.importCt!)) / (etaC * etaD));
 	const marginCt = rawMargin * modeFactor;
 	const minPrice = Math.min(...plan.map(s => s.importCt!));
 	const terminalCtPerKwhStored = minPrice * etaD;
@@ -364,7 +367,10 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 		// Viertelstunde ab 88 % rechnerisch mit voller Leistung bis 98 %, die Sonnen drosselt aber ab 90 %.
 		if (gridPart > eps && k >= 0 && inKwh > gridCapIn(k + dS / step / 2) * (i === 0 ? rem0 : 1) + eps) return null;
 		const net = demand[i]! + inKwh - out;
-		const cost = (net > 0 ? net * s.importCt! : net * exportCt) + wearCt * out + marginCt * gridPart;
+		// Vorhergesagte Preise zählen etwas weniger: Strom für eine vorhergesagte Hochpreisphase vorzuladen
+		// muss sich auch lohnen, wenn die Vorhersage ein Stück daneben liegt. Echte Tibber-Preise voll.
+		const importCt = s.forecast ? s.importCt! - FORECAST_DISCOUNT_CT : s.importCt!;
+		const cost = (net > 0 ? net * importCt : net * exportCt) + wearCt * out + marginCt * gridPart;
 		return { cost, flow: { dS, input: inKwh, out, gridPart } };
 	};
 
@@ -607,6 +613,11 @@ export const PRICE_HOLD_LOOKAHEAD_MS = 120_000;
  * In den letzten 2 Minuten zählt auch die nächste Ladeviertelstunde mit (höherer Wert), damit der
  * Übergang nicht kurz stoppt, bevor der Planungs-Takt nachgeführt hat.
  */
+/** Kleinster Sicherheitsabstand je kWh Netzladung (ct). */
+export const MARGIN_MIN_CT = 2;
+/** Abschlag auf vorhergesagte Preise (ct/kWh) — später aus dem gemessenen Vorhersagefehler (Stufe 1/2). */
+export const FORECAST_DISCOUNT_CT = 1.5;
+
 export function priceChargeStopSocPct(bridge: PriceBridgeDecision | null | undefined, nowMs: number): number | null {
 	if (!bridge?.usable || !bridge.slotActions?.length) return null;
 	let best: number | null = null;

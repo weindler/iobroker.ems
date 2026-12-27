@@ -313,3 +313,13 @@ const night = {
         strict_1.default.equal(b.holdStartIso, "2026-12-16T23:15:00.000Z", "Halten beginnt sofort, nicht erst mittags");
     });
 });
+(0, node_test_1.describe)("Sicherheitsabstand ohne doppelten Verschleiß (27.12.)", () => {
+    (0, node_test_1.it)("Nacht 15,5 ct: Abstand 2,0 ct statt 2,9 ct (Verschleiß steht schon in den Kosten)", () => {
+        const b = plan({
+            nowIso: "2026-12-27T22:00:00.000Z", socPct: 27, endIso: "2026-12-28T23:00:00.000Z",
+            publishedUntilIso: "2026-12-28T23:00:00.000Z", pvDayKwh: 2.5, rise: 8.5, set: 16,
+            price: (d, h) => (d === "2026-12-27" ? 15.8 : h < 6 ? 15.5 : h >= 16 && h < 21 ? 24.3 : 18),
+        }).batteryPriceBridge;
+        strict_1.default.match(b?.reasonDe ?? "", /Sicherheitsmarge 2\.0 ct\/kWh/, b?.reasonDe);
+    });
+});

@@ -386,4 +386,20 @@ const SCENARIOS = [
         const gaps = chargeGaps(lastTicks);
         strict_1.default.deepEqual(gaps, [], `${gaps.join("\n")}\n${trace(logs)}`);
     });
+    for (const realEta of [0.97, 0.88]) {
+        (0, node_test_1.it)(`Pflege-Volladung lädt bis 100 % durch, Batterie-Wirkungsgrad ${realEta} (BMS hängt 110 min bei 99 %)`, () => {
+            const logs = simulate({
+                name: "topoff", startIso: "2026-12-24T00:45:00Z", endIso: "2026-12-24T09:00:00Z", socPct: 10,
+                price: price24, cheapTopOff: { daysRemaining: 7, intervalDays: 20 }, bmsHangMin: 110, realEta,
+            });
+            const t = trace(logs);
+            const night = logs.filter(l => l.startMs < day("2026-12-24T05:00:00Z"));
+            const charging = night.map(l => l.gridKwh > 0.02);
+            const first = charging.indexOf(true);
+            const last = charging.lastIndexOf(true);
+            strict_1.default.ok(first >= 0 && charging.slice(first, last + 1).every(Boolean), `ein Block ohne Lücke:\n${t}`);
+            strict_1.default.ok(night[last].socEnd >= 99.9, `bis 100 %:\n${t}`);
+            strict_1.default.deepEqual(chargeGaps(lastTicks), [], t);
+        });
+    }
 });

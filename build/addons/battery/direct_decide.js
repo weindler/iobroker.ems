@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.CHARGE_TARGET_TOLERANCE_PCT = void 0;
 exports.pricePlanFresh = pricePlanFresh;
 exports.priceHoldActiveNow = priceHoldActiveNow;
 exports.priceHoldIntent = priceHoldIntent;
@@ -25,7 +26,20 @@ function priceHoldIntent(holdUntilIso, heartbeatIso) {
         source: "price_bridge",
     };
 }
-function decideDirectBattery(input) {
+/**
+ * Während einer laufenden Netzladung darf der Ladestand das Ziel um so viel überschreiten, bevor gestoppt wird.
+ * Ob am Ende 94, 95 oder 96 % stehen, ist egal — ein Stopp mitten im Block heißt dagegen jedes Mal Moduswechsel
+ * Manuell ↔ Eigenverbrauch an der Sonnen (Nacht 27./28.12.). Die Menge je Viertelstunde begrenzt die Ladeleistung.
+ */
+exports.CHARGE_TARGET_TOLERANCE_PCT = 2;
+function decideDirectBattery(rawInput) {
+    const charging = rawInput.currentlyCharging;
+    const tol = (v) => (v == null ? (v ?? null) : Math.min(100, v + (charging ? exports.CHARGE_TARGET_TOLERANCE_PCT : 0)));
+    const input = {
+        ...rawInput,
+        chargeStopSocPct: tol(rawInput.chargeStopSocPct),
+        intent: { ...rawInput.intent, targetSocPct: tol(rawInput.intent.targetSocPct) },
+    };
     const soc = input.socPct;
     let planLatch = input.planLatch;
     let mode = "normal";
@@ -96,7 +110,7 @@ function decideDirectBattery(input) {
         (0, direct_output_1.planChargeStopReached)({ stopSocPct: input.chargeStopSocPct, socPct: soc, planFresh: input.planFresh })) {
         mode = "hold";
         planLatch = null;
-        reasonDe = `Planziel dieser Viertelstunde erreicht (${Math.round(input.chargeStopSocPct)} %) — Netzladen beendet, Batterie wird gehalten.`;
+        reasonDe = `Ladeziel erreicht (${Math.round(rawInput.chargeStopSocPct)} %) — Netzladen beendet, Batterie wird gehalten.`;
     }
     if (mode === "charge" && soc != null && soc >= input.maxSocPct) {
         mode = "normal";

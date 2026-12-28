@@ -297,12 +297,12 @@ describe("decideDirectBattery: Ladeziel erreicht → halten statt entladen", () 
 		assert.equal(d.mode, "charge");
 		assert.equal(d.chargeW, 1600);
 	});
-	it("Ziel erreicht: halten", () => {
-		const d = decideDirectBattery({ ...base, socPct: 25, intent: intent(25, 1600) as never });
-		assert.equal(d.mode, "hold");
+	it("Ziel erreicht (mit 2 % Spielraum während des Ladens): halten", () => {
+		assert.equal(decideDirectBattery({ ...base, socPct: 26, intent: intent(25, 1600) as never }).mode, "charge");
+		assert.equal(decideDirectBattery({ ...base, socPct: 27, intent: intent(25, 1600) as never }).mode, "hold");
 	});
-	it("Viertelstunden-Ziel erreicht: halten", () => {
-		const d = decideDirectBattery({ ...base, socPct: 22, chargeStopSocPct: 22, intent: intent(92, 4200) as never });
-		assert.equal(d.mode, "hold");
+	it("Blockziel erreicht: halten — knapp darunter weiterladen (kein Aussetzer)", () => {
+		assert.equal(decideDirectBattery({ ...base, socPct: 22, chargeStopSocPct: 22, intent: intent(92, 4200) as never }).mode, "charge");
+		assert.equal(decideDirectBattery({ ...base, socPct: 24, chargeStopSocPct: 22, intent: intent(92, 4200) as never }).mode, "hold");
 	});
 });

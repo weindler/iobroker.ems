@@ -612,16 +612,29 @@ exports.MARGIN_MIN_CT = 2;
 /** Abschlag auf vorhergesagte Preise (ct/kWh) — später aus dem gemessenen Vorhersagefehler (Stufe 1/2). */
 exports.FORECAST_DISCOUNT_CT = 1.5;
 function priceChargeStopSocPct(bridge, nowMs) {
+    // Ziel des ganzen zusammenhängenden Ladeblocks, nicht der einzelnen Viertelstunde: Die Sonnen lädt oft etwas
+    // besser als gerechnet und erreichte das Viertelstunden-Ziel 1–2 Minuten zu früh — dann Stopp, Moduswechsel
+    // auf Eigenverbrauch und mit der nächsten Viertelstunde wieder Laden (Nacht 27./28.12., 6 Aussetzer).
     if (!bridge?.usable || !bridge.slotActions?.length)
         return null;
+    const acts = bridge.slotActions;
+    let idx = acts.findIndex((a) => Date.parse(a.startIso) <= nowMs && nowMs < Date.parse(a.endIso) && a.action === "grid_charge");
+    if (idx < 0) {
+        idx = acts.findIndex((a) => {
+            const st = Date.parse(a.startIso);
+            return a.action === "grid_charge" && st > nowMs && st - nowMs <= exports.PRICE_HOLD_LOOKAHEAD_MS;
+        });
+    }
+    if (idx < 0)
+        return null;
+    let end = idx;
+    while (end + 1 < acts.length && acts[end + 1].action === "grid_charge" && acts[end + 1].startIso === acts[end].endIso)
+        end++;
     let best = null;
-    for (const a of bridge.slotActions) {
-        const s = Date.parse(a.startIso), e = Date.parse(a.endIso);
-        const current = s <= nowMs && nowMs < e;
-        const next = s > nowMs && s - nowMs <= exports.PRICE_HOLD_LOOKAHEAD_MS;
-        if (!(current || next) || a.action !== "grid_charge" || typeof a.socEndPct !== "number")
-            continue;
-        best = best == null ? a.socEndPct : Math.max(best, a.socEndPct);
+    for (let i = idx; i <= end; i++) {
+        const v = acts[i].socEndPct;
+        if (typeof v === "number")
+            best = best == null ? v : Math.max(best, v);
     }
     return best;
 }

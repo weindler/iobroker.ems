@@ -72,7 +72,21 @@ export interface DirectDecision {
 	topOffLatched: boolean;
 }
 
-export function decideDirectBattery(input: DirectDecisionInput): DirectDecision {
+/**
+ * Während einer laufenden Netzladung darf der Ladestand das Ziel um so viel überschreiten, bevor gestoppt wird.
+ * Ob am Ende 94, 95 oder 96 % stehen, ist egal — ein Stopp mitten im Block heißt dagegen jedes Mal Moduswechsel
+ * Manuell ↔ Eigenverbrauch an der Sonnen (Nacht 27./28.12.). Die Menge je Viertelstunde begrenzt die Ladeleistung.
+ */
+export const CHARGE_TARGET_TOLERANCE_PCT = 2;
+
+export function decideDirectBattery(rawInput: DirectDecisionInput): DirectDecision {
+	const charging = rawInput.currentlyCharging;
+	const tol = (v: number | null | undefined) => (v == null ? (v ?? null) : Math.min(100, v + (charging ? CHARGE_TARGET_TOLERANCE_PCT : 0)));
+	const input: DirectDecisionInput = {
+		...rawInput,
+		chargeStopSocPct: tol(rawInput.chargeStopSocPct),
+		intent: { ...rawInput.intent, targetSocPct: tol(rawInput.intent.targetSocPct) },
+	};
 	const soc = input.socPct;
 	let planLatch = input.planLatch;
 	let mode: DirectBatteryMode = "normal";
@@ -139,7 +153,7 @@ export function decideDirectBattery(input: DirectDecisionInput): DirectDecision 
 		planChargeStopReached({ stopSocPct: input.chargeStopSocPct, socPct: soc, planFresh: input.planFresh })) {
 		mode = "hold";
 		planLatch = null;
-		reasonDe = `Planziel dieser Viertelstunde erreicht (${Math.round(input.chargeStopSocPct!)} %) — Netzladen beendet, Batterie wird gehalten.`;
+		reasonDe = `Ladeziel erreicht (${Math.round(rawInput.chargeStopSocPct!)} %) — Netzladen beendet, Batterie wird gehalten.`;
 	}
 	if (mode === "charge" && soc != null && soc >= input.maxSocPct) {
 		mode = "normal";

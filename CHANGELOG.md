@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Batterie: Keine Aussetzer mehr beim Netzladen. Gestoppt wird erst am Ziel des ganzen Ladeblocks (mit 2 % Spielraum), nicht mehr an jedem Viertelstunden-Zwischenziel — die Sonnen bleibt den ganzen Block im Lademodus, ohne Hin- und Herschalten. Die Menge je Viertelstunde steuert weiter die Ladeleistung.
+- Tagessimulation: prüft jetzt auch Batterien, die besser (0,97) oder schlechter (0,88) laden als gerechnet, und meldet jede Unterbrechung im Ladeblock als Fehler.
+
 - Batterie: Sicherheitsabstand für Netzladen korrigiert — der Verschleiß wurde doppelt gezählt (2,9 ct statt 2 ct je kWh bei 15 ct Nachtpreis). Vorhergesagte Preise zählen 1,5 ct weniger als echte Tibber-Preise.
 
 - Neu: Tagessimulation „Plan gegen Ausführung“ als Test — Planung und Steuerung laufen mit dem echten Code Viertelstunde für Viertelstunde über ganze Tage (Nachladung, Nachtladung, Halten, Pflege-Volladung mit hängendem BMS) und jede Abweichung ist ein Fehler.

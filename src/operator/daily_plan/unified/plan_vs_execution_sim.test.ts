@@ -56,7 +56,12 @@ type Scenario = {
 	ev?: { fromIso: string; toIso: string; powerW: number };
 	/** Hausanschluss-Grenze (W). */
 	gridLimitW?: number;
+	/** Echter Ladewirkungsgrad der Batterie (Plan rechnet mit ETA) — besser oder schlechter als gedacht. */
+	realEta?: number;
 };
+
+/** Ein Steuer-Takt (30 s): was der Plan für dieses Viertel sagt und was geschrieben wurde. */
+type Tick = { ms: number; action: string; mode: DirectBatteryMode; socPct: number };
 
 function localHour(ms: number): number {
 	return Number(new Date(ms).toLocaleString("en-GB", { timeZone: TZ, hour: "2-digit", hour12: false })) % 24;
@@ -128,7 +133,12 @@ type QuarterLog = {
 	reasons: Set<string>;
 };
 
+let lastTicks: Tick[] = [];
+
 function simulate(sc: Scenario): QuarterLog[] {
+	const ticks: Tick[] = [];
+	lastTicks = ticks;
+	const etaReal = sc.realEta ?? ETA;
 	resetBatteryDailyPlanCache();
 	let trueKwh = CAP * sc.socPct / 100;
 	let atTopSince: number | null = null;
@@ -211,6 +221,7 @@ function simulate(sc: Scenario): QuarterLog[] {
 				};
 				logs.set(qs, L);
 			}
+			ticks.push({ ms: now, action: act?.action ?? "-", mode: d.mode, socPct: trueKwh / CAP * 100 });
 			L.actions.add(act?.action ?? "-");
 			L.socEndsPlan.add(act?.socEndPct ?? null);
 			L.modes.add(d.mode);
@@ -221,9 +232,9 @@ function simulate(sc: Scenario): QuarterLog[] {
 			const pvKwh = (sc.pvW?.(now) ?? 0) / 1000 * dtH;
 			const houseKwh = houseW(now) / 1000 * dtH;
 			if (d.mode === "charge" && reported(now) < 100) {
-				const stored = Math.min(d.chargeW / 1000 * dtH * ETA, CAP - trueKwh);
+				const stored = Math.min(d.chargeW / 1000 * dtH * etaReal, CAP - trueKwh);
 				trueKwh += stored;
-				L.gridKwh += stored / ETA;
+				L.gridKwh += stored / etaReal;
 			} else {
 				const net = houseKwh - pvKwh;
 				if (net < 0) trueKwh = Math.min(CAP, trueKwh - net * ETA);
@@ -248,7 +259,7 @@ function trace(logs: QuarterLog[]): string {
 }
 
 /** Abweichungen Plan ↔ Ausführung je Viertelstunde. */
-function mismatches(logs: QuarterLog[]): string[] {
+function mismatches(logs: QuarterLog[], tolHigh = 2, tolLow = 3): string[] {
 	const out: string[] = [];
 	for (const l of logs) {
 		const tag = `${l.local} (${l.action}${l.socEndPlan != null ? ` → ${l.socEndPlan} %` : ""})`;
@@ -258,8 +269,8 @@ function mismatches(logs: QuarterLog[]): string[] {
 		if (l.topOff) continue; // Pflege-Volladung lädt bewusst durch — eigene Prüfung
 		if (l.action === "grid_charge") {
 			if (l.gridKwh < 0.02) out.push(`${tag}: Netzladen geplant, aber nicht geladen`);
-			else if (l.socEndPlan != null && l.socEnd > l.socEndPlan + 2) out.push(`${tag}: über das Ziel geladen (${l.socEnd.toFixed(1)} %)`);
-			else if (l.socEndPlan != null && l.socEnd < l.socEndPlan - 3 && l.socEndPlan < 99) out.push(`${tag}: Ziel deutlich verfehlt (${l.socEnd.toFixed(1)} %)`);
+			else if (l.socEndPlan != null && l.socEnd > l.socEndPlan + tolHigh) out.push(`${tag}: über das Ziel geladen (${l.socEnd.toFixed(1)} %)`);
+			else if (l.socEndPlan != null && l.socEnd < l.socEndPlan - tolLow && l.socEndPlan < 99) out.push(`${tag}: Ziel deutlich verfehlt (${l.socEnd.toFixed(1)} %)`);
 			if (l.dischargeKwh > 0.01) out.push(`${tag}: entladen trotz Netzladen`);
 		} else if (l.action === "hold") {
 			if (l.gridKwh > 0.02) out.push(`${tag}: geladen statt gehalten (${l.gridKwh.toFixed(2)} kWh)`);
@@ -267,6 +278,34 @@ function mismatches(logs: QuarterLog[]): string[] {
 		} else if (l.action === "normal") {
 			if (l.gridKwh > 0.02) out.push(`${tag}: aus dem Netz geladen, obwohl nicht geplant (${l.gridKwh.toFixed(2)} kWh)`);
 		}
+	}
+	return out;
+}
+
+/**
+ * Aussetzer im Ladeblock: Innerhalb geplanter, zusammenhängender Netzlade-Viertelstunden darf die Steuerung nicht
+ * „laden → etwas anderes → laden“ schalten (jeder Wechsel = Moduswechsel Manuell ↔ Eigenverbrauch an der Sonnen).
+ */
+function chargeGaps(ticks: Tick[]): string[] {
+	const out: string[] = [];
+	let i = 0;
+	while (i < ticks.length) {
+		if (ticks[i]!.action !== "grid_charge") { i++; continue; }
+		let j = i;
+		while (j + 1 < ticks.length && ticks[j + 1]!.action === "grid_charge") j++;
+		const block = ticks.slice(i, j + 1);
+		const first = block.findIndex(t => t.mode === "charge");
+		const last = block.map(t => t.mode).lastIndexOf("charge");
+		if (first >= 0) {
+			for (let k = first; k <= last; k++) {
+				if (block[k]!.mode !== "charge") {
+					const at = new Date(block[k]!.ms).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+					out.push(`${at}: Aussetzer im Ladeblock (${block[k]!.mode} bei ${block[k]!.socPct.toFixed(1)} %)`);
+					while (k <= last && block[k]!.mode !== "charge") k++;
+				}
+			}
+		}
+		i = j + 1;
 	}
 	return out;
 }
@@ -311,7 +350,7 @@ describe("Tagessimulation: Plan und Ausführung stimmen je Viertelstunde überei
 	for (const sc of SCENARIOS) {
 		it(sc.name, () => {
 			const logs = simulate(sc);
-			const bad = mismatches(logs);
+			const bad = [...mismatches(logs), ...chargeGaps(lastTicks)];
 			assert.deepEqual(bad, [], `${bad.join("\n")}\n--- Verlauf ---\n${trace(logs)}`);
 		});
 	}
@@ -361,5 +400,28 @@ describe("Tagessimulation: Plan und Ausführung stimmen je Viertelstunde überei
 			else assert.ok(logs.filter(l => l.ev).every(l => !l.modes.has("normal")), `nie Eigenverbrauch, solange das Auto lädt:\n${t}`);
 		});
 	}
+
+	// Echte Batterie lädt besser/schlechter als gerechnet (Nacht 27./28.12.: Aussetzer an jedem Viertelwechsel).
+	for (const realEta of [0.97, 0.88]) {
+		for (const sc of SCENARIOS) {
+			it(`Ladeblock ohne Aussetzer, Batterie-Wirkungsgrad ${realEta} statt ${ETA}: ${sc.name}`, () => {
+				const logs = simulate({ ...sc, realEta });
+				const gaps = chargeGaps(lastTicks);
+				assert.deepEqual(gaps, [], `${gaps.join("\n")}\n--- Verlauf ---\n${trace(logs)}`);
+				// Nichts entladen in Lade-/Halte-Vierteln, nichts ungeplant laden (Ziel-Toleranz größer, weil die Batterie abweicht).
+				const bad = mismatches(logs, 4, 8).filter(m => !/Ziel deutlich verfehlt|über das Ziel/.test(m) || /über das Ziel/.test(m));
+				assert.deepEqual(bad, [], `${bad.join("\n")}\n${trace(logs)}`);
+			});
+		}
+	}
+	it("Nacht 27./28.12. nachgestellt: 8 kWh am Stück, Batterie lädt besser als gerechnet", () => {
+		const logs = simulate({
+			name: "28.12.", startIso: "2026-12-28T00:00:00Z", endIso: "2026-12-28T08:00:00Z", socPct: 14,
+			price: (ms) => { const h = localHour(ms); return h < 7 ? 15.3 + (h < 2 ? 0.3 : 0) : h < 16 ? 18 : 24.3; },
+			pvW: pvWinter, realEta: 0.97,
+		});
+		const gaps = chargeGaps(lastTicks);
+		assert.deepEqual(gaps, [], `${gaps.join("\n")}\n${trace(logs)}`);
+	});
 });
 

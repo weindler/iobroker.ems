@@ -222,12 +222,12 @@ const direct_decide_1 = require("./direct_decide");
         strict_1.default.equal(d.mode, "charge");
         strict_1.default.equal(d.chargeW, 1600);
     });
-    (0, node_test_1.it)("Ziel erreicht: halten", () => {
-        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 25, intent: intent(25, 1600) });
-        strict_1.default.equal(d.mode, "hold");
+    (0, node_test_1.it)("Ziel erreicht (mit 2 % Spielraum während des Ladens): halten", () => {
+        strict_1.default.equal((0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 26, intent: intent(25, 1600) }).mode, "charge");
+        strict_1.default.equal((0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 27, intent: intent(25, 1600) }).mode, "hold");
     });
-    (0, node_test_1.it)("Viertelstunden-Ziel erreicht: halten", () => {
-        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 22, chargeStopSocPct: 22, intent: intent(92, 4200) });
-        strict_1.default.equal(d.mode, "hold");
+    (0, node_test_1.it)("Blockziel erreicht: halten — knapp darunter weiterladen (kein Aussetzer)", () => {
+        strict_1.default.equal((0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 22, chargeStopSocPct: 22, intent: intent(92, 4200) }).mode, "charge");
+        strict_1.default.equal((0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 24, chargeStopSocPct: 22, intent: intent(92, 4200) }).mode, "hold");
     });
 });

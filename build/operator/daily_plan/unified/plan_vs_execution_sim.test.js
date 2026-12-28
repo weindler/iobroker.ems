@@ -80,7 +80,11 @@ function plannerInput(sc, nowMs, socPct) {
         globalMode: "balanced",
     };
 }
+let lastTicks = [];
 function simulate(sc) {
+    const ticks = [];
+    lastTicks = ticks;
+    const etaReal = sc.realEta ?? ETA;
     (0, daily_plan_1.resetBatteryDailyPlanCache)();
     let trueKwh = CAP * sc.socPct / 100;
     let atTopSince = null;
@@ -163,6 +167,7 @@ function simulate(sc) {
                 };
                 logs.set(qs, L);
             }
+            ticks.push({ ms: now, action: act?.action ?? "-", mode: d.mode, socPct: trueKwh / CAP * 100 });
             L.actions.add(act?.action ?? "-");
             L.socEndsPlan.add(act?.socEndPct ?? null);
             L.modes.add(d.mode);
@@ -174,9 +179,9 @@ function simulate(sc) {
             const pvKwh = (sc.pvW?.(now) ?? 0) / 1000 * dtH;
             const houseKwh = houseW(now) / 1000 * dtH;
             if (d.mode === "charge" && reported(now) < 100) {
-                const stored = Math.min(d.chargeW / 1000 * dtH * ETA, CAP - trueKwh);
+                const stored = Math.min(d.chargeW / 1000 * dtH * etaReal, CAP - trueKwh);
                 trueKwh += stored;
-                L.gridKwh += stored / ETA;
+                L.gridKwh += stored / etaReal;
             }
             else {
                 const net = houseKwh - pvKwh;
@@ -202,7 +207,7 @@ function trace(logs) {
     return logs.map(l => `${l.local} plan=${[...l.actions].join("/")}${l.socEndPlan != null ? `→${l.socEndPlan}%` : ""} ist=${[...l.modes].join("/")} ${l.socStart.toFixed(1)}→${l.socEnd.toFixed(1)}% netz=${l.gridKwh.toFixed(2)} ent=${l.dischargeKwh.toFixed(2)}${l.ev ? ` auto netz max=${(l.maxGridW / 1000).toFixed(1)} kW` : ""}${process.env.SIM_DEBUG ? " | " + [...l.reasons].join(" ; ") : ""}`).join("\n");
 }
 /** Abweichungen Plan ↔ Ausführung je Viertelstunde. */
-function mismatches(logs) {
+function mismatches(logs, tolHigh = 2, tolLow = 3) {
     const out = [];
     for (const l of logs) {
         const tag = `${l.local} (${l.action}${l.socEndPlan != null ? ` → ${l.socEndPlan} %` : ""})`;
@@ -215,9 +220,9 @@ function mismatches(logs) {
         if (l.action === "grid_charge") {
             if (l.gridKwh < 0.02)
                 out.push(`${tag}: Netzladen geplant, aber nicht geladen`);
-            else if (l.socEndPlan != null && l.socEnd > l.socEndPlan + 2)
+            else if (l.socEndPlan != null && l.socEnd > l.socEndPlan + tolHigh)
                 out.push(`${tag}: über das Ziel geladen (${l.socEnd.toFixed(1)} %)`);
-            else if (l.socEndPlan != null && l.socEnd < l.socEndPlan - 3 && l.socEndPlan < 99)
+            else if (l.socEndPlan != null && l.socEnd < l.socEndPlan - tolLow && l.socEndPlan < 99)
                 out.push(`${tag}: Ziel deutlich verfehlt (${l.socEnd.toFixed(1)} %)`);
             if (l.dischargeKwh > 0.01)
                 out.push(`${tag}: entladen trotz Netzladen`);
@@ -232,6 +237,38 @@ function mismatches(logs) {
             if (l.gridKwh > 0.02)
                 out.push(`${tag}: aus dem Netz geladen, obwohl nicht geplant (${l.gridKwh.toFixed(2)} kWh)`);
         }
+    }
+    return out;
+}
+/**
+ * Aussetzer im Ladeblock: Innerhalb geplanter, zusammenhängender Netzlade-Viertelstunden darf die Steuerung nicht
+ * „laden → etwas anderes → laden“ schalten (jeder Wechsel = Moduswechsel Manuell ↔ Eigenverbrauch an der Sonnen).
+ */
+function chargeGaps(ticks) {
+    const out = [];
+    let i = 0;
+    while (i < ticks.length) {
+        if (ticks[i].action !== "grid_charge") {
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j + 1 < ticks.length && ticks[j + 1].action === "grid_charge")
+            j++;
+        const block = ticks.slice(i, j + 1);
+        const first = block.findIndex(t => t.mode === "charge");
+        const last = block.map(t => t.mode).lastIndexOf("charge");
+        if (first >= 0) {
+            for (let k = first; k <= last; k++) {
+                if (block[k].mode !== "charge") {
+                    const at = new Date(block[k].ms).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                    out.push(`${at}: Aussetzer im Ladeblock (${block[k].mode} bei ${block[k].socPct.toFixed(1)} %)`);
+                    while (k <= last && block[k].mode !== "charge")
+                        k++;
+                }
+            }
+        }
+        i = j + 1;
     }
     return out;
 }
@@ -276,7 +313,7 @@ const SCENARIOS = [
     for (const sc of SCENARIOS) {
         (0, node_test_1.it)(sc.name, () => {
             const logs = simulate(sc);
-            const bad = mismatches(logs);
+            const bad = [...mismatches(logs), ...chargeGaps(lastTicks)];
             strict_1.default.deepEqual(bad, [], `${bad.join("\n")}\n--- Verlauf ---\n${trace(logs)}`);
         });
     }
@@ -327,4 +364,26 @@ const SCENARIOS = [
                 strict_1.default.ok(logs.filter(l => l.ev).every(l => !l.modes.has("normal")), `nie Eigenverbrauch, solange das Auto lädt:\n${t}`);
         });
     }
+    // Echte Batterie lädt besser/schlechter als gerechnet (Nacht 27./28.12.: Aussetzer an jedem Viertelwechsel).
+    for (const realEta of [0.97, 0.88]) {
+        for (const sc of SCENARIOS) {
+            (0, node_test_1.it)(`Ladeblock ohne Aussetzer, Batterie-Wirkungsgrad ${realEta} statt ${ETA}: ${sc.name}`, () => {
+                const logs = simulate({ ...sc, realEta });
+                const gaps = chargeGaps(lastTicks);
+                strict_1.default.deepEqual(gaps, [], `${gaps.join("\n")}\n--- Verlauf ---\n${trace(logs)}`);
+                // Nichts entladen in Lade-/Halte-Vierteln, nichts ungeplant laden (Ziel-Toleranz größer, weil die Batterie abweicht).
+                const bad = mismatches(logs, 4, 8).filter(m => !/Ziel deutlich verfehlt|über das Ziel/.test(m) || /über das Ziel/.test(m));
+                strict_1.default.deepEqual(bad, [], `${bad.join("\n")}\n${trace(logs)}`);
+            });
+        }
+    }
+    (0, node_test_1.it)("Nacht 27./28.12. nachgestellt: 8 kWh am Stück, Batterie lädt besser als gerechnet", () => {
+        const logs = simulate({
+            name: "28.12.", startIso: "2026-12-28T00:00:00Z", endIso: "2026-12-28T08:00:00Z", socPct: 14,
+            price: (ms) => { const h = localHour(ms); return h < 7 ? 15.3 + (h < 2 ? 0.3 : 0) : h < 16 ? 18 : 24.3; },
+            pvW: pvWinter, realEta: 0.97,
+        });
+        const gaps = chargeGaps(lastTicks);
+        strict_1.default.deepEqual(gaps, [], `${gaps.join("\n")}\n${trace(logs)}`);
+    });
 });

@@ -195,6 +195,8 @@ export interface PlainTextInput {
 		holdEndIso?: string | null;
 		/** Pflege-Volladung vorgezogen, weil der Strom besonders günstig ist. */
 		topOffFull?: { priceCt: number; effectiveCt: number; laterMedianCt: number } | null;
+		/** Geschätzter Vorteil gegenüber reinem Eigenverbrauch (ct). */
+		benefitCt?: number | null;
 	} | null;
 	/** Batterie wird gerade gehalten (Steuerung meldet „hold“). */
 	holdingNow?: boolean;
@@ -257,6 +259,9 @@ export function buildPlainTextDe(input: PlainTextInput): string {
 		}
 	} else if (input.holdingNow) {
 		s.push("Die Batterie wird gerade gehalten: Sie entlädt nicht, Sonnenstrom lädt weiter.");
+	}
+	if (g?.usable && g.benefitCt != null && g.benefitCt >= 1) {
+		s.push(`Ersparnis durch diesen Plan gegenüber normalem Eigenverbrauch: rund ${g.benefitCt >= 100 ? `${(g.benefitCt / 100).toFixed(2).replace(".", ",")} €` : `${Math.round(g.benefitCt)} ct`}.`);
 	}
 	if (input.carText) s.push(input.carText);
 	const mode = (input.executionMode || "").toLowerCase();

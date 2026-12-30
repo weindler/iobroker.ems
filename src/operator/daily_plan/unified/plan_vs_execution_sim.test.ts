@@ -153,6 +153,7 @@ function simulate(sc: Scenario): QuarterLog[] {
 	let dp = { holdUntil: "", topOffUntil: "", stop: null as number | null, target: null as number | null, beat: "" };
 	let latch: PlanModeLatch | null = null;
 	let topOffLatched = false;
+	let holdSinceMs: number | null = null;
 	let lastMode: DirectBatteryMode = "normal";
 	let entriesCache: ReturnType<typeof buildUnifiedDispatchPublish>["batteryEntries"] | null = null;
 	const logs = new Map<number, QuarterLog>();
@@ -187,7 +188,7 @@ function simulate(sc: Scenario): QuarterLog[] {
 		const fresh = pricePlanFresh(dp.beat, now);
 		const ctx = resolveBatteryDailyPlanFromData({
 			now: new Date(now), timezone: TZ,
-			meta: { status: "ready", date: localDateKeyInTimezone(new Date(now), TZ), revision: 1, validUntil: null, timezone: TZ },
+			meta: { status: "ready", date: localDateKeyInTimezone(new Date(planAtMs!), TZ), revision: 1, validUntil: null, timezone: TZ },
 			entries, dischargePresent: false, profile: PROFILE, limits: LIMITS, socPct: soc, topOffActive: false,
 			targetSocFromIntent: fresh && dp.target != null && dp.target > 0 ? dp.target : null, governanceEnabled: true,
 		});
@@ -201,12 +202,13 @@ function simulate(sc: Scenario): QuarterLog[] {
 		const d = decideDirectBattery({
 			nowMs: now, socPct: soc, intent, currentlyCharging: lastMode === "charge", planFresh: fresh,
 			manual: { charge: false, statusDe: "Aus." }, topOffUntilIso: dp.topOffUntil, topOffLatched,
-			chargeStopSocPct: dp.stop, planLatch: latch, evHold: evW >= 1000,
+			chargeStopSocPct: dp.stop, planLatch: latch, holdSinceMs, evHold: evW >= 1000,
 			holdSignals: { constraintHoldFresh: false, evChargeHold: false, holdPlanned: intent.action === "hold" && intent.source !== "price_bridge" },
 			maxSocPct: 100, maxChargeW: MAX_W, gentle: true, ev: { powerW: evW, gridLimitW: sc.gridLimitW ?? 30_000 },
 		});
 		latch = d.planLatch;
 		topOffLatched = d.topOffLatched;
+		holdSinceMs = d.holdSinceMs;
 		lastMode = d.mode;
 
 		if (now >= t0) {
@@ -310,6 +312,25 @@ function chargeGaps(ticks: Tick[]): string[] {
 	return out;
 }
 
+/** Hin- und Herschalten: Halten → Eigenverbrauch → Halten innerhalb einer Viertelstunde. */
+function flapping(ticks: Tick[]): string[] {
+	const out: string[] = [];
+	const byQ = new Map<number, Tick[]>();
+	for (const t of ticks) {
+		const q = Math.floor(t.ms / Q);
+		(byQ.get(q) ?? byQ.set(q, []).get(q)!).push(t);
+	}
+	for (const [q, ts] of byQ) {
+		let changes = 0;
+		for (let i = 1; i < ts.length; i++) if (ts[i]!.mode !== ts[i - 1]!.mode) changes++;
+		const holdToNormal = ts.some((t, i) => i > 0 && ts[i - 1]!.mode === "hold" && t.mode === "normal");
+		if (changes > 1 && holdToNormal) {
+			out.push(`${new Date(q * Q).toLocaleTimeString("de-DE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}: ${changes} Moduswechsel in einer Viertelstunde (${ts.map(t => t.mode[0]).join("")})`);
+		}
+	}
+	return out;
+}
+
 const day = (iso: string) => Date.parse(iso);
 /** 27.12.: Nacht ~15,5–16 ct, Tag 19–25 ct, 28.12. sehr günstig (Akkudoktor 13–14 ct). */
 const price2627 = (ms: number): number => {
@@ -350,7 +371,7 @@ describe("Tagessimulation: Plan und Ausführung stimmen je Viertelstunde überei
 	for (const sc of SCENARIOS) {
 		it(sc.name, () => {
 			const logs = simulate(sc);
-			const bad = [...mismatches(logs), ...chargeGaps(lastTicks)];
+			const bad = [...mismatches(logs), ...chargeGaps(lastTicks), ...flapping(lastTicks)];
 			assert.deepEqual(bad, [], `${bad.join("\n")}\n--- Verlauf ---\n${trace(logs)}`);
 		});
 	}
@@ -440,5 +461,18 @@ describe("Tagessimulation: Plan und Ausführung stimmen je Viertelstunde überei
 			assert.deepEqual(chargeGaps(lastTicks), [], t);
 		});
 	}
+
+	it("Tageswechsel um Mitternacht: Halten bleibt, kein Rückfall auf Eigenverbrauch (29./30.12.)", () => {
+		const logs = simulate({
+			name: "Mitternacht", startIso: "2026-12-29T21:00:00Z", endIso: "2026-12-30T02:00:00Z", socPct: 71,
+			// abends teuer, ab Mitternacht günstig, am nächsten Abend wieder teuer → halten über Mitternacht
+			price: (ms) => { const h = localHour(ms); return h >= 22 || h < 7 ? 16 + (Math.floor((ms % H) / Q) % 2) * 0.1 : 30; },
+			pvW: pvWinter,
+		});
+		const midnight = logs.filter(l => l.startMs >= day("2026-12-29T23:00:00Z") && l.startMs < day("2026-12-29T23:30:00Z"));
+		const t = trace(logs);
+		assert.ok(midnight.every(l => l.dischargeKwh < 0.01), `entlädt nach Mitternacht:\n${t}`);
+		assert.ok(midnight.every(l => !l.reasons.has("Daily Plan Datum")), t);
+	});
 });
 

@@ -70,6 +70,16 @@ function slots(fromMs, hours, price) {
     });
 });
 (0, node_test_1.describe)("buildPlainTextDe", () => {
+    (0, node_test_1.it)("zeigt die Ersparnis des Plans (Wunsch 27.12.)", () => {
+        const base = {
+            nowMs: NOW, timezone: TZ, batterySocPct: 26, batteryEndSocPct: 40, pvTodayKwh: 1,
+            controlPath: "direct", executionMode: "live", carText: "",
+        };
+        const t = (0, plain_text_1.buildPlainTextDe)({ ...base, gridCharge: { usable: true, energyKwh: 8.1, targetSocPct: 95, startIso: "2026-12-13T01:30:00Z", endIso: "2026-12-13T03:45:00Z", reasonDe: "", benefitCt: 58 } });
+        strict_1.default.match(t, /Ersparnis durch diesen Plan gegenüber normalem Eigenverbrauch: rund 58 ct\./);
+        const t2 = (0, plain_text_1.buildPlainTextDe)({ ...base, gridCharge: { usable: true, energyKwh: 8.1, targetSocPct: 95, startIso: null, endIso: null, reasonDe: "", benefitCt: 134 } });
+        strict_1.default.match(t2, /rund 1,34 €\./);
+    });
     (0, node_test_1.it)("kurzer Klartext mit Netzladen und Trockenlauf-Hinweis", () => {
         const t = (0, plain_text_1.buildPlainTextDe)({
             nowMs: NOW,

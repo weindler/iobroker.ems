@@ -1583,6 +1583,7 @@ export async function runDailyPlanTick(
 										holdStartIso: bridgeP.holdStartIso,
 										holdEndIso: bridgeP.holdEndIso,
 										topOffFull: bridgeP.topOffFull ?? null,
+										benefitCt: bridgeP.usable ? (bridgeP.benefitCt ?? null) : null,
 									}
 								: null,
 							controlPath: String(batPath ?? ""),

@@ -559,6 +559,7 @@ function planBridgeCore(input, allowGrid, topOff) {
     const targetStored = eMin + path[endIndex + 1] * step;
     return done({
         usable: true,
+        benefitCt: Math.round(benefitCt),
         slotActions,
         targetSocPct: hasCharge ? Math.round(targetStored / cap * 1000) / 10 : null,
         gridEnergyKwh: hasCharge ? Math.round(gridKwh * 1000) / 1000 : 0,

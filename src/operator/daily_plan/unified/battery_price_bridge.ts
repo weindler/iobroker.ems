@@ -58,6 +58,8 @@ export type PriceBridgeDecision = {
 	peakStartIso: string | null;
 	holdStartIso: string | null;
 	holdEndIso: string | null;
+	/** Geschätzter Vorteil der Planung gegenüber reinem Eigenverbrauch (ct), nur wenn nutzbar. */
+	benefitCt?: number | null;
 	reasonDe: string;
 	/** Pflege-Volladung vorgezogen, weil der Strom besonders günstig ist. */
 	topOffFull?: {
@@ -563,6 +565,7 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 	const targetStored = eMin + path[endIndex + 1]! * step;
 	return done({
 		usable: true,
+		benefitCt: Math.round(benefitCt),
 		slotActions,
 		targetSocPct: hasCharge ? Math.round(targetStored / cap * 1000) / 10 : null,
 		gridEnergyKwh: hasCharge ? Math.round(gridKwh * 1000) / 1000 : 0,

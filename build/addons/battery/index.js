@@ -94,6 +94,8 @@ let gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
 let directPlanLatch = null;
 /** Pflege-Volladung läuft (durchladen bis 100 %). */
 let directTopOffLatched = false;
+/** Zeitpunkt, seit dem die direkte Steuerung „halten“ schreibt (Viertelstunden-Sperre gegen Hin- und Herschalten). */
+let directHoldSinceMs = null;
 let gbKeepaliveTimer = null;
 const DAILY_PLAN_TRIGGER_IDS = new Set([
     states_2.DAILY_PLAN_STATE_IDS.revision,
@@ -114,6 +116,7 @@ function __resetBatteryRuntimeForTest(now = Date.now()) {
     gridBalanceOwnsSetpoint = false;
     gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
     directPlanLatch = null;
+    directHoldSinceMs = null;
     clearGridBalanceKeepalive();
     (0, daily_plan_1.resetBatteryDailyPlanCache)();
     (0, setpoint_session_1.resetBatterySetpointSession)();
@@ -135,6 +138,7 @@ async function startBatteryModuleRuntime(adapter) {
     gridBalanceOwnsSetpoint = false;
     gridBalanceLiveTest = (0, grid_balance_power_1.emptyGridBalanceLiveTest)();
     directPlanLatch = null;
+    directHoldSinceMs = null;
     clearGridBalanceKeepalive();
     (0, setpoint_session_1.resetBatterySetpointSession)();
     const host = adapter;
@@ -843,6 +847,7 @@ async function controlTickInner(host) {
             topOffLatched: directTopOffLatched,
             chargeStopSocPct: await readRelNumber(host, ensure_states_1.BAT.runtime.priceChargeStopSocPct),
             planLatch: directPlanLatch,
+            holdSinceMs: directHoldSinceMs,
             evHold,
             holdSignals: {
                 constraintHoldFresh: holdSignals.constraintHoldFresh,
@@ -856,6 +861,7 @@ async function controlTickInner(host) {
         });
         directPlanLatch = decision.planLatch;
         directTopOffLatched = decision.topOffLatched;
+        directHoldSinceMs = decision.holdSinceMs;
         const { mode, chargeW, reasonDe } = decision;
         const directLive = liveWriteAllowed && !executionOff && governanceEnabled;
         if (!directLive && (0, direct_run_1.isDirectLiveOwned)()) {

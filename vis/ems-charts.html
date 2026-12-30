@@ -361,6 +361,7 @@ var stateIds=[
 	INST+".statistics.energy.month_json",
 	INST+".statistics.energy.period_json",
 	INST+".statistics.config_json",
+	INST+".statistics.compare_tariff_auto_json",
 	INST+".statistics.last_run_at",
 	INST+".addons.wallbox.status.ev_foundation.ev_execution_source_fresh",
 	INST+".operator.diagnostics.surplus_w",
@@ -4212,7 +4213,7 @@ function homeStatsRows(home){
 		...(num(home.comparisonGridImportKwh)===null?[]:[["Vergleichsmenge (Tibber)",fmtKwhStats(home.comparisonGridImportKwh)]]),
 		["Tibberkosten (berechnet)",fmtEur(home.dynamicCostEur)],
 		["Festtarif (Vergleich)",fmtEur(home.fixedTariffCostEur)],
-		["Eingestellter Festtarif",fmtDec(cfg.compareTariffCtPerKwh,2,"ct/kWh")],
+		[(function(){var a=parseObj(g("statistics.compare_tariff_auto_json"));if(a&&a.status==="ok"&&a.fetchedAt){var d=new Date(a.fetchedAt);return "Festtarif (Verivox, automatisch, Stand "+d.toLocaleDateString("de-DE")+")";}return "Festtarif (eingestellt)";})(),fmtDec(cfg.compareTariffCtPerKwh,2,"ct/kWh")],
 		["Festtarif-Grundpreis pro Monat",fmtEur(cfg.compareTariffMonthlyBaseEur)],
 		["Tibber-Grundpreis pro Monat",fmtEur(cfg.tibberMonthlyBaseEur)],
 		(num(cfg.tibberDailyGridFeeEur)!==null&&num(cfg.tibberDailyGridFeeEur)>0?["Tibber-Netzgebühr pro Tag",fmtDec(cfg.tibberDailyGridFeeEur,4,"€")]:["Tibber-Netzgebühr pro Monat",fmtEur(cfg.tibberMonthlyGridFeeEur)])

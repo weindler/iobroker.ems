@@ -8,6 +8,12 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Batterie: Tageswechsel um Mitternacht — der Plan von gestern gilt weiter bis zur ersten Neuplanung; vorher fiel die Steuerung um 00:00 eine Viertelstunde auf Eigenverbrauch zurück und die Batterie entlud.
+- Batterie: Halten → Eigenverbrauch höchstens an der Viertelstundengrenze (kein Hin- und Herschalten des Backup-Puffers innerhalb einer Viertelstunde).
+- Klartext (VIS): zeigt die Ersparnis des Plans gegenüber normalem Eigenverbrauch.
+- Statistik: „Eingestellter Festtarif“ heißt jetzt „Festtarif (Verivox, automatisch, Stand …)“.
+- Tagessimulation: neue Prüfungen für Mitternacht und Hin- und Herschalten.
+
 - Batterie: Keine Aussetzer mehr beim Netzladen. Gestoppt wird erst am Ziel des ganzen Ladeblocks (mit 2 % Spielraum), nicht mehr an jedem Viertelstunden-Zwischenziel — die Sonnen bleibt den ganzen Block im Lademodus, ohne Hin- und Herschalten. Die Menge je Viertelstunde steuert weiter die Ladeleistung.
 - Tagessimulation: prüft jetzt auch Batterien, die besser (0,97) oder schlechter (0,88) laden als gerechnet, und meldet jede Unterbrechung im Ladeblock als Fehler.
 

@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.DATE_CARRY_OVER_MS = void 0;
 exports.resetBatteryDailyPlanCache = resetBatteryDailyPlanCache;
 exports.isBatteryDailyPlanAuthoritative = isBatteryDailyPlanAuthoritative;
 exports.dailyPlanCompetesWithGridBalance = dailyPlanCompetesWithGridBalance;
@@ -193,6 +194,8 @@ function resolveTargetSocPct(input) {
         return input.targetSocFromIntent;
     return input.limits.maxSocPct;
 }
+/** Wie lange nach Mitternacht der Plan des Vortags noch gilt (bis zur ersten Neuplanung). */
+exports.DATE_CARRY_OVER_MS = 30 * 60_000;
 function resolveBatteryDailyPlanFromData(input) {
     const { now, timezone, meta, entries, dischargePresent, profile, limits, socPct, topOffActive, governanceEnabled } = input;
     const nowMs = now.getTime();
@@ -266,7 +269,11 @@ function resolveBatteryDailyPlanFromData(input) {
         };
     }
     const localDate = (0, time_1.localDateKeyInTimezone)(now, timezone);
-    if (meta.date !== localDate) {
+    // Tageswechsel: Der Plan von 23:58 trägt noch das Datum von gestern, gilt aber über Mitternacht hinaus
+    // (Horizont mehrere Tage). Bis zur ersten Neuplanung des neuen Tages weiter verwenden — vorher fiel die
+    // Steuerung um 00:00 für eine Viertelstunde auf „Eigenverbrauch“ zurück und die Batterie entlud (29./30.12.).
+    const dateCarryOver = meta.date === (0, time_1.localDateKeyInTimezone)(new Date(nowMs - exports.DATE_CARRY_OVER_MS), timezone);
+    if (meta.date !== localDate && !dateCarryOver) {
         return {
             ...fallbackBase(),
             dailyPlanStatus: "daily_plan_wrong_date",

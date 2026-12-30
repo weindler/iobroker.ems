@@ -176,6 +176,8 @@ let gridBalanceLiveTest: GridBalanceLiveTestState = emptyGridBalanceLiveTest();
 let directPlanLatch: PlanModeLatch | null = null;
 /** Pflege-Volladung läuft (durchladen bis 100 %). */
 let directTopOffLatched = false;
+/** Zeitpunkt, seit dem die direkte Steuerung „halten“ schreibt (Viertelstunden-Sperre gegen Hin- und Herschalten). */
+let directHoldSinceMs: number | null = null;
 let gbKeepaliveTimer: NodeJS.Timeout | null = null;
 
 const DAILY_PLAN_TRIGGER_IDS = new Set<string>([
@@ -198,6 +200,7 @@ export function __resetBatteryRuntimeForTest(now = Date.now()): void {
 	gridBalanceOwnsSetpoint = false;
 	gridBalanceLiveTest = emptyGridBalanceLiveTest();
 	directPlanLatch = null;
+	directHoldSinceMs = null;
 	clearGridBalanceKeepalive();
 	resetBatteryDailyPlanCache();
 	resetBatterySetpointSession();
@@ -221,6 +224,7 @@ export async function startBatteryModuleRuntime(adapter: ioBroker.Adapter): Prom
 	gridBalanceOwnsSetpoint = false;
 	gridBalanceLiveTest = emptyGridBalanceLiveTest();
 	directPlanLatch = null;
+	directHoldSinceMs = null;
 	clearGridBalanceKeepalive();
 	resetBatterySetpointSession();
 
@@ -1035,6 +1039,7 @@ async function controlTickInner(host: Host): Promise<void> {
 			topOffLatched: directTopOffLatched,
 			chargeStopSocPct: await readRelNumber(host, BAT.runtime.priceChargeStopSocPct),
 			planLatch: directPlanLatch,
+			holdSinceMs: directHoldSinceMs,
 			evHold,
 			holdSignals: {
 				constraintHoldFresh: holdSignals.constraintHoldFresh,
@@ -1048,6 +1053,7 @@ async function controlTickInner(host: Host): Promise<void> {
 		});
 		directPlanLatch = decision.planLatch;
 		directTopOffLatched = decision.topOffLatched;
+		directHoldSinceMs = decision.holdSinceMs;
 		const { mode, chargeW, reasonDe } = decision;
 		const directLive = liveWriteAllowed && !executionOff && governanceEnabled;
 		if (!directLive && isDirectLiveOwned()) {

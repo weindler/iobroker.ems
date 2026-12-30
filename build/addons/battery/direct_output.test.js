@@ -231,3 +231,25 @@ const direct_decide_1 = require("./direct_decide");
         strict_1.default.equal((0, direct_decide_1.decideDirectBattery)({ ...base, socPct: 24, chargeStopSocPct: 22, intent: intent(92, 4200) }).mode, "hold");
     });
 });
+(0, node_test_1.describe)("decideDirectBattery: Halten → Eigenverbrauch erst an der Viertelstundengrenze (30.12. 08:46)", () => {
+    const intentNormal = {
+        requestId: "r", action: "self_consumption", targetSocPct: null, maxChargeW: 0, maxDischargeW: null,
+        energySource: "any", validFrom: null, validUntil: null, issuedAt: null, reason: "", source: "daily_plan",
+    };
+    const base = {
+        currentlyCharging: false, planFresh: true, socPct: 82, intent: intentNormal,
+        manual: { charge: false, statusDe: "Aus." }, topOffUntilIso: "", topOffLatched: false, chargeStopSocPct: null,
+        planLatch: null, evHold: false, holdSignals: { constraintHoldFresh: false, evChargeHold: false, holdPlanned: false },
+        maxSocPct: 100, maxChargeW: 4200, gentle: true, ev: { powerW: null, gridLimitW: 30000 },
+    };
+    (0, node_test_1.it)("in derselben Viertelstunde bleibt Halten", () => {
+        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, nowMs: Date.parse("2026-12-30T07:50:00Z"), holdSinceMs: Date.parse("2026-12-30T07:46:40Z") });
+        strict_1.default.equal(d.mode, "hold");
+        strict_1.default.equal(d.holdSinceMs, Date.parse("2026-12-30T07:46:40Z"));
+    });
+    (0, node_test_1.it)("ab der nächsten Viertelstunde Eigenverbrauch", () => {
+        const d = (0, direct_decide_1.decideDirectBattery)({ ...base, nowMs: Date.parse("2026-12-30T08:00:10Z"), holdSinceMs: Date.parse("2026-12-30T07:46:40Z") });
+        strict_1.default.equal(d.mode, "normal");
+        strict_1.default.equal(d.holdSinceMs, null);
+    });
+});

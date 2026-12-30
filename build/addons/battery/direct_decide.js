@@ -134,5 +134,15 @@ function decideDirectBattery(rawInput) {
         mode = "normal";
         reasonDe = "Keine maximale Ladeleistung eingestellt — kein Netzladen.";
     }
-    return { mode, chargeW, reasonDe, planLatch, topOffLatched: topOff.latched };
+    // Halten → Eigenverbrauch höchstens an der Viertelstundengrenze: Wurde in dieser Viertelstunde auf Halten
+    // geschaltet, bleibt es bis zu ihrem Ende dabei (30.12., 08:46–08:58: fünfmal Puffer 82 % ↔ 10 %).
+    // Halten sperrt nur das Entladen — Wechsel ins Halten und ins Laden bleiben jederzeit möglich.
+    const q = (ms) => Math.floor(ms / 900_000);
+    const holdSince = rawInput.holdSinceMs ?? null;
+    if (mode === "normal" && holdSince != null && q(holdSince) === q(input.nowMs) && !input.manual.charge) {
+        mode = "hold";
+        reasonDe = "Halten bis zum Ende der Viertelstunde (kein Hin- und Herschalten).";
+    }
+    const holdSinceMs = mode === "hold" ? (holdSince ?? input.nowMs) : null;
+    return { mode, chargeW, reasonDe, planLatch, topOffLatched: topOff.latched, holdSinceMs };
 }

@@ -299,6 +299,9 @@ export interface ResolveBatteryDailyPlanInput {
 	governanceEnabled: boolean;
 }
 
+/** Wie lange nach Mitternacht der Plan des Vortags noch gilt (bis zur ersten Neuplanung). */
+export const DATE_CARRY_OVER_MS = 30 * 60_000;
+
 export function resolveBatteryDailyPlanFromData(input: ResolveBatteryDailyPlanInput): BatteryDailyPlanRuntimeContext {
 	const { now, timezone, meta, entries, dischargePresent, profile, limits, socPct, topOffActive, governanceEnabled } =
 		input;
@@ -380,7 +383,11 @@ export function resolveBatteryDailyPlanFromData(input: ResolveBatteryDailyPlanIn
 	}
 
 	const localDate = localDateKeyInTimezone(now, timezone);
-	if (meta.date !== localDate) {
+	// Tageswechsel: Der Plan von 23:58 trägt noch das Datum von gestern, gilt aber über Mitternacht hinaus
+	// (Horizont mehrere Tage). Bis zur ersten Neuplanung des neuen Tages weiter verwenden — vorher fiel die
+	// Steuerung um 00:00 für eine Viertelstunde auf „Eigenverbrauch“ zurück und die Batterie entlud (29./30.12.).
+	const dateCarryOver = meta.date === localDateKeyInTimezone(new Date(nowMs - DATE_CARRY_OVER_MS), timezone);
+	if (meta.date !== localDate && !dateCarryOver) {
 		return {
 			...fallbackBase(),
 			dailyPlanStatus: "daily_plan_wrong_date",

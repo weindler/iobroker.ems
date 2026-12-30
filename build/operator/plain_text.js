@@ -193,6 +193,9 @@ function buildPlainTextDe(input) {
     else if (input.holdingNow) {
         s.push("Die Batterie wird gerade gehalten: Sie entlädt nicht, Sonnenstrom lädt weiter.");
     }
+    if (g?.usable && g.benefitCt != null && g.benefitCt >= 1) {
+        s.push(`Ersparnis durch diesen Plan gegenüber normalem Eigenverbrauch: rund ${g.benefitCt >= 100 ? `${(g.benefitCt / 100).toFixed(2).replace(".", ",")} €` : `${Math.round(g.benefitCt)} ct`}.`);
+    }
     if (input.carText)
         s.push(input.carText);
     const mode = (input.executionMode || "").toLowerCase();

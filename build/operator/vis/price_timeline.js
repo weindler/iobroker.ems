@@ -112,6 +112,23 @@ function emptyVisPriceTimeline(now, timezone = exports.VIS_PRICE_TIMEZONE) {
         slots: [],
     };
 }
+/** Stundenmittel: Ladestand am Ende der Stunde, Modus wenn er überwiegt. */
+function lastBat(bucket) {
+    const out = {};
+    for (let i = bucket.length - 1; i >= 0; i--)
+        if (out.soc === undefined && bucket[i].soc !== undefined)
+            out.soc = bucket[i].soc;
+    for (let i = bucket.length - 1; i >= 0; i--)
+        if (out.socPlan === undefined && bucket[i].socPlan !== undefined)
+            out.socPlan = bucket[i].socPlan;
+    const c = bucket.filter((b) => b.bat === "c").length;
+    const h = bucket.filter((b) => b.bat === "h").length;
+    if (c * 2 >= bucket.length && c > 0)
+        out.bat = "c";
+    else if (h * 2 >= bucket.length && h > 0)
+        out.bat = "h";
+    return out;
+}
 function avgField(bucket, key) {
     const vals = bucket.map((b) => b[key]).filter((v) => typeof v === "number");
     return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
@@ -168,6 +185,28 @@ function buildVisPriceTimeline(input) {
     const acStarts = actionStarts(input.climateAlloc, "climate");
     const dayPriced = [];
     const slots = [];
+    const batPlan = new Map();
+    for (const b of input.batteryPlan ?? []) {
+        const ms = parseIsoMs(b.startIso);
+        if (ms !== null)
+            batPlan.set(ms, b);
+    }
+    const socHist = [...(input.socHistory ?? [])].filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).sort((a, b) => a[0] - b[0]);
+    /** Letzter gemessener Ladestand bis zu diesem Zeitpunkt (höchstens 40 min alt). */
+    const socAt = (ms) => {
+        let lo = 0, hi = socHist.length - 1, best = -1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (socHist[mid][0] <= ms) {
+                best = mid;
+                lo = mid + 1;
+            }
+            else
+                hi = mid - 1;
+        }
+        return best >= 0 && ms - socHist[best][0] <= 40 * 60_000 ? socHist[best][1] : null;
+    };
+    const socNow = typeof input.socNow === "number" && Number.isFinite(input.socNow) ? input.socNow : null;
     for (const s of priced) {
         if (s.priceCt !== null && (0, time_1.localDateKeyInTimezone)(new Date(s.startMs), timezone) === todayKey) {
             dayPriced.push({ startIso: s.startIso, priceCt: s.priceCt });
@@ -184,11 +223,23 @@ function buildVisPriceTimeline(input) {
         if (acStarts.has(s.startIso))
             actions.push("climate");
         const gbPriceOk = gbMin !== null && s.priceCt !== null && s.priceCt >= gbMin;
+        const isCurrent = nowMs >= s.startMs && nowMs < s.endMs;
+        const bp = batPlan.get(s.startMs);
+        const socPast = isCurrent ? socNow : s.endMs <= nowMs ? socAt(s.endMs) : null;
+        const batFields = {};
+        if (socPast !== null)
+            batFields.soc = Math.round(socPast);
+        if (s.startMs >= nowMs - 15 * 60_000 && bp && bp.socEndPct !== null)
+            batFields.socPlan = Math.round(bp.socEndPct * 10) / 10;
+        if (bp?.action === "grid_charge")
+            batFields.bat = "c";
+        else if (bp?.action === "hold")
+            batFields.bat = "h";
         slots.push({
             startIso: s.startIso,
             endIso: s.endIso,
             priceCt: s.priceCt,
-            current: nowMs >= s.startMs && nowMs < s.endMs,
+            current: isCurrent,
             currentHour: hourKeyLocal(s.startMs, timezone) === nowHourKey,
             gbPriceOk,
             actions,
@@ -201,6 +252,7 @@ function buildVisPriceTimeline(input) {
                 : {}),
             ...(forecastStarts.has(s.startMs) && efFc.has(s.startMs) ? { efCt: r2(efFc.get(s.startMs)) } : {}),
             ...(forecastStarts.has(s.startMs) && akkFc.has(s.startMs) ? akkFields(akkFc.get(s.startMs), r2) : {}),
+            ...batFields,
         });
     }
     // Weit in der Zukunft: Stundenmittel statt Viertelstunden, damit der Datenpunkt klein bleibt.
@@ -230,6 +282,7 @@ function buildVisPriceTimeline(input) {
             ...(bucket.every((b) => b.forecast) ? { forecast: true } : {}),
             ...(fcAvg === null ? {} : { forecastCt: fcAvg }),
             ...extra,
+            ...lastBat(bucket),
         });
         bucket = [];
     };

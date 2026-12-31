@@ -73,6 +73,21 @@ body{font-family:system-ui,sans-serif;background:#161b22;color:#e6edf3;padding:4
 .ems-price-toggle{border:1px solid #30363d;background:#161b22;color:#8b949e;border-radius:5px;padding:4px 9px;font-size:9px;font-weight:700;cursor:pointer}
 .ems-price-toggle.on{border-color:#58a6ff;background:#1f6feb33;color:#79c0ff}
 .ems-price-svg{width:100%;height:190px;display:block}
+.ems-price-big{margin-left:auto}
+.ems-pop{position:fixed;inset:0;z-index:9000;background:rgba(1,4,9,.72);display:flex;align-items:center;justify-content:center}
+.ems-pop-box{position:relative;background:#0d1117;border:1px solid #30363d;border-radius:10px;width:90vw;height:82vh;max-width:1700px;padding:12px 14px 10px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.ems-pop-x{position:absolute;top:6px;right:8px;border:1px solid #30363d;background:#161b22;color:#c9d1d9;border-radius:6px;width:34px;height:30px;font-size:18px;line-height:1;cursor:pointer;z-index:2}
+.ems-pop-body{flex:1;min-height:0;overflow:auto}
+.ems-pop-body .ems-price-meta{font-size:12px}
+.ems-pop-body .ems-price-head{padding-right:46px}
+.ems-pop-body .ems-price-toggle{font-size:11px;padding:6px 11px}
+.ems-pop-body .ems-price-legend{font-size:11px;gap:8px 12px}
+.ems-pop-body .ems-sw{width:10px;height:10px}
+.ems-pop-hint{display:none;font-size:11px;color:#d29922;margin:2px 0 4px}
+@media (max-width:1024px){.ems-pop-box{width:97vw;height:72vh}}
+@media (max-width:640px){.ems-pop-box{width:100vw;height:100vh;border-radius:0;border:0;padding:8px 8px 6px}}
+@media (max-width:640px) and (orientation:portrait){.ems-pop-hint{display:block}}
+@media (max-height:520px){.ems-pop-box{width:100vw;height:100vh;border-radius:0;border:0;padding:6px 8px 4px}.ems-pop-body .ems-price-legend{font-size:9px;gap:4px 8px}.ems-pop-body .ems-price-controls{margin:2px 0}}
 .ems-price-legend{display:flex;flex-wrap:wrap;gap:6px;font-size:8px;color:#8b949e;margin-top:1px}
 .ems-price-legend span{display:inline-flex;align-items:center;gap:3px}
 .ems-sw{width:7px;height:7px;border-radius:2px;display:inline-block}
@@ -2504,9 +2519,11 @@ function renderAlerts(){
 	el.textContent=alerts.join(" · ");
 }
 
-function renderPriceBoard(){
-	var el=document.getElementById("ems-price");
+var pricePopOpen=false;
+function renderPriceBoard(target,box){
+	var el=target||document.getElementById("ems-price");
 	if(!el)return;
+	var popup=!!target;
 	var board=priceBoard();
 	var allSlots=board.slots||[],slots=allSlots;
 	var meta=board.meta||{};
@@ -2560,8 +2577,10 @@ function renderPriceBoard(){
 	var rPad=Math.max(2,(rHi-rLo)*0.1);
 	var pMin=Math.max(0,Math.floor((rLo-rPad)/5)*5),pMax=Math.ceil((rHi+rPad)/5)*5;
 	if(pMax<=pMin)pMax=pMin+5;
-	var padL=44,padR=10,padT=14,padB=25;
-	var W=1000,H=190;
+	var hasBat=slots.some(function(x){return num(x.soc)!==null||num(x.socPlan)!==null||x.bat;});
+	var padL=44,padR=hasBat?34:10,padT=14,padB=25;
+	// Popup: Zeichenfläche im Seitenverhältnis des Fensters (keine verzerrte Schrift), alles 1,3× größer.
+	var W=popup?Math.max(400,Math.round(box.w/1.3)):1000,H=popup?Math.max(170,Math.round(box.h/1.3)):190;
 	var innerW=W-padL-padR,innerH=H-padT-padB;
 	function yOf(ct){return padT+innerH-((ct-pMin)/(pMax-pMin))*innerH;}
 	function xOf(idx){return padL+(idx+0.5)*(innerW/slots.length);}
@@ -2643,6 +2662,10 @@ function renderPriceBoard(){
 		if(tfc!==null||tak!==null){
 			ttxt+=" · früher prognostiziert:"+(tfc!==null?" Energyforecast "+fmtCt(tfc)+dif(tfc):"")+(tfc!==null&&tak!==null?",":"")+(tak!==null?" Akkudoktor "+fmtCt(tak)+dif(tak):"");
 		}
+		var tsoc=num(ts.soc),tsp=num(ts.socPlan);
+		if(tsoc!==null)ttxt+=" · Batterie "+Math.round(tsoc)+" %";
+		else if(tsp!==null)ttxt+=" · Batterie geplant "+Math.round(tsp)+" %";
+		if(ts.bat==="c")ttxt+=" (Netzladen)";else if(ts.bat==="h")ttxt+=" (Halten)";
 		if(ts.forecast){
 			var tef=num(ts.efCt),tac=num(ts.akkCt),tlo=num(ts.akkLo),thi=num(ts.akkHi);
 			if(tef!==null)ttxt+=" · Energyforecast "+fmtCt(tef);
@@ -2683,6 +2706,28 @@ function renderPriceBoard(){
 	var otherPath=fcSrc?fieldPath(otherKey):"";
 	var otherSvg=otherPath?'<path d="'+otherPath+'" fill="none" stroke="'+otherCol+'" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.85" vector-effect="non-scaling-stroke"/>':"";
 	var mainFcCol=srcAkk?akkCol:"#d29922";
+	// Batterie: Ladestand (rechte Achse 0–100 %), gemessen durchgezogen, geplant gestrichelt; Band unten = Modus.
+	var batCol="#bc8cff",batSvg="";
+	if(hasBat){
+		var yS=function(p){return padT+innerH-(Math.max(0,Math.min(100,p))/100)*innerH;};
+		var socD="",socOn=false,planD="",planOn=false,lastSoc=null,bi;
+		for(bi=0;bi<slots.length;bi++){
+			var sv=num(slots[bi].soc),pv=num(slots[bi].socPlan),bx=xOf(bi);
+			if(sv!==null){socD+=(socOn?" L ":" M ")+bx.toFixed(1)+" "+yS(sv).toFixed(1);socOn=true;lastSoc={x:bx,v:sv};}else socOn=false;
+			if(pv!==null&&!(sv!==null&&slots[bi].current)){
+				if(!planOn&&lastSoc)planD+=" M "+lastSoc.x.toFixed(1)+" "+yS(lastSoc.v).toFixed(1)+" L "+bx.toFixed(1)+" "+yS(pv).toFixed(1);
+				else planD+=(planOn?" L ":" M ")+bx.toFixed(1)+" "+yS(pv).toFixed(1);
+				planOn=true;
+			}else if(pv===null)planOn=false;
+			if(slots[bi].bat){
+				var bxx=padL+bi*(innerW/slots.length),bww=Math.max(1.2,innerW/slots.length);
+				batSvg+='<rect x="'+bxx.toFixed(1)+'" y="'+(padT+innerH-5).toFixed(1)+'" width="'+bww.toFixed(1)+'" height="5" fill="'+(slots[bi].bat==="c"?"#58a6ff":"#8b949e")+'" opacity="0.85"/>';
+			}
+		}
+		if(socD)batSvg+='<path d="'+socD+'" fill="none" stroke="'+batCol+'" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+		if(planD)batSvg+='<path d="'+planD+'" fill="none" stroke="'+batCol+'" stroke-width="1.8" stroke-dasharray="5 3" opacity="0.9" vector-effect="non-scaling-stroke"/>';
+		[0,50,100].forEach(function(pc){batSvg+='<text x="'+(W-padR+4)+'" y="'+(yS(pc)+3).toFixed(1)+'" fill="'+batCol+'" font-size="8">'+pc+' %</text>';});
+	}
 	var extremes="";
 	if(slots.length>1){
 		[minI,maxI].forEach(function(ei,k){
@@ -2735,9 +2780,11 @@ function renderPriceBoard(){
 	el.innerHTML='<div class="ems-price-head"><div class="ems-k">Tibber-Preis</div><div class="ems-price-meta">'
 		+esc(headLine||[gateLine,thrLine].filter(Boolean).join(" · "))
 		+"</div></div>"
-		+'<div class="ems-price-controls"><button type="button" class="ems-price-toggle '+(priceWindowMode==='focus'?'on':'')+'" data-ems-action="price-focus">Nächste 12 Stunden</button><button type="button" class="ems-price-toggle '+(priceWindowMode==='all'?'on':'')+'" data-ems-action="price-all">Gesamter Zeitraum (mit Rückblick)</button></div>'
-		+'<svg class="ems-price-svg" viewBox="0 0 '+W+" "+H+'" preserveAspectRatio="none" role="img" aria-label="Tibber-Preisachse">'
-		+zones+priceBands+hourBg+currentBg+yLab+bandSvg+frozenSvg+otherSvg+curve+thr+gbMarks+extremes+acts+labels+tips+"</svg>"
+		+'<div class="ems-price-controls"><button type="button" class="ems-price-toggle '+(priceWindowMode==='focus'?'on':'')+'" data-ems-action="price-focus">Nächste 12 Stunden</button><button type="button" class="ems-price-toggle '+(priceWindowMode==='all'?'on':'')+'" data-ems-action="price-all">Gesamter Zeitraum (mit Rückblick)</button>'
+		+(popup?'':'<button type="button" class="ems-price-toggle ems-price-big" data-ems-action="price-popup" title="Grafik groß anzeigen">Groß anzeigen ⤢</button>')+'</div>'
+		+(popup?'<div class="ems-pop-hint">Tipp: Handy quer drehen – dann ist die Grafik breiter.</div>':'')
+		+'<svg class="ems-price-svg" viewBox="0 0 '+W+" "+H+'" preserveAspectRatio="none" role="img" aria-label="Tibber-Preisachse"'+(popup?' style="height:'+Math.round(box.h)+'px"':' data-ems-price-svg="1"')+'>'
+		+zones+priceBands+hourBg+currentBg+yLab+bandSvg+frozenSvg+otherSvg+curve+batSvg+thr+gbMarks+extremes+acts+labels+tips+"</svg>"
 		+'<div class="ems-price-legend">'
 		+'<span><i class="ems-sw" style="background:#f0b429"></i>jetzt</span>'
 		+(frozenPath?'<span><i class="ems-sw" style="background:transparent;border-top:2px dotted '+efCol+';height:0;width:10px;border-radius:0"></i>früher prognostiziert (Energyforecast)</span>':'')
@@ -2751,12 +2798,59 @@ function renderPriceBoard(){
 		+'<span><i class="ems-sw" style="background:#f0883e"></i>teuer</span>'
 		+'<span><i class="ems-sw" style="background:#f85149"></i>sehr teuer</span>'
 		+'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed #f85149;height:0;width:10px;border-radius:0"></i>Preisschwelle Netzausgleich</span>'
+		+(hasBat?'<span><i class="ems-sw" style="background:'+batCol+'"></i>Batterie-Ladestand (rechts, %)</span><span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+batCol+';height:0;width:10px;border-radius:0"></i>Ladestand geplant</span><span><i class="ems-sw" style="background:#58a6ff;border-radius:0;height:4px"></i>Netzladen</span><span><i class="ems-sw" style="background:#8b949e;border-radius:0;height:4px"></i>Halten</span>':'')
 		+'<span><i class="ems-sw" style="background:#58a6ff"></i>Batterie Netz</span>'
 		+'<span><i class="ems-sw" style="background:#d2a8ff"></i>Wallbox</span>'
 		+'<span><i class="ems-sw" style="background:#ffa657"></i>Heizstab</span>'
 		+'<span><i class="ems-sw" style="background:#79c0ff"></i>Klima</span>'
 		+"</div>";
 }
+
+function renderPricePopup(){
+	var body=document.getElementById("ems-pop-body");
+	if(!body)return;
+	var w=body.clientWidth||900,h=body.clientHeight||500;
+	renderPriceBoard(body,{w:w-4,h:Math.max(200,Math.round(h*0.66))});
+	// Nach dem ersten Zeichnen: Grafik auf den Platz unter Kopf und Legende anpassen.
+	var svg=body.querySelector("svg.ems-price-svg");
+	if(svg){
+		var rest=0,c;
+		for(c=body.firstChild;c;c=c.nextSibling)if(c!==svg&&c.offsetHeight)rest+=c.offsetHeight;
+		var avail=Math.max(160,h-rest-8);
+		if(Math.abs(avail-svg.getBoundingClientRect().height)>8)renderPriceBoard(body,{w:w-4,h:avail});
+	}
+}
+function closePricePopup(fromHistory){
+	var o=document.getElementById("ems-pop");
+	if(o&&o.parentNode)o.parentNode.removeChild(o);
+	pricePopOpen=false;
+	if(!fromHistory){try{if(history.state&&history.state.emsPricePop)history.back();}catch(e){}}
+}
+function openPricePopup(){
+	if(pricePopOpen)return;
+	var o=document.createElement("div");
+	o.id="ems-pop";o.className="ems-pop";
+	o.innerHTML='<div class="ems-pop-box" role="dialog" aria-label="Preisgrafik groß"><button type="button" class="ems-pop-x" data-ems-pop="close" aria-label="Schließen">×</button><div id="ems-pop-body" class="ems-pop-body"></div></div>';
+	document.body.appendChild(o);
+	pricePopOpen=true;
+	try{history.pushState({emsPricePop:1},"");}catch(e){}
+	o.addEventListener("click",function(ev){
+		var t=ev.target;
+		if(t===o){closePricePopup(false);return;}
+		while(t&&t!==o){
+			if(t.getAttribute&&t.getAttribute("data-ems-pop")==="close"){ev.preventDefault();closePricePopup(false);return;}
+			var a=t.getAttribute&&t.getAttribute("data-ems-action");
+			if(a==="price-focus"||a==="price-all"){ev.preventDefault();priceWindowMode=a==="price-focus"?"focus":"all";renderPriceBoard();renderPricePopup();return;}
+			t=t.parentNode;
+		}
+	});
+	renderPricePopup();
+}
+try{
+	window.addEventListener("popstate",function(){if(pricePopOpen)closePricePopup(true);});
+	window.addEventListener("keydown",function(e){if(pricePopOpen&&(e.key==="Escape"||e.key==="Esc"))closePricePopup(false);});
+	window.addEventListener("resize",function(){if(pricePopOpen)renderPricePopup();});
+}catch(e){}
 
 function renderPlain(){
 	var el=document.getElementById("ems-plain");
@@ -4641,6 +4735,7 @@ function renderOperations(){
 	renderTibberRewardsBanner();
 	renderAssessment();
 	renderPriceBoard();
+	if(pricePopOpen)renderPricePopup();
 	renderStack();
 	renderNext();
 	renderHorizon();
@@ -4823,6 +4918,14 @@ function bindUiActions(){
 				}
 				if(t.getAttribute&&t.getAttribute("data-ems-action")==="price-all"){
 					ev.preventDefault();priceWindowMode="all";renderPriceBoard();return;
+				}
+				if(t.getAttribute&&t.getAttribute("data-ems-action")==="price-popup"){
+					ev.preventDefault();openPricePopup();return;
+				}
+				// Mit der Maus (PC) öffnet auch ein Klick auf die Grafik das große Fenster; am Handy zeigt Antippen den Hinweis.
+				if(t.getAttribute&&t.getAttribute("data-ems-price-svg")==="1"){
+					var hover=false;try{hover=window.matchMedia&&window.matchMedia("(hover: hover)").matches;}catch(e){}
+					if(hover){ev.preventDefault();openPricePopup();return;}
 				}
 				t=t.parentNode;
 			}

@@ -46,6 +46,12 @@ export interface VisPriceTimelineSlot {
 	/** Price ≥ GB min — allowance only, not an EMS action. */
 	gbPriceOk: boolean;
 	actions: VisPriceActionKind[];
+	/** Batterie: gemessener Ladestand am Ende der Viertelstunde (Vergangenheit und jetzt). */
+	soc?: number;
+	/** Batterie: geplanter Ladestand am Ende der Viertelstunde (Zukunft, laut Preisrechnung). */
+	socPlan?: number;
+	/** Batterie laut Plan: c = Netzladen, h = Halten (sonst Eigenverbrauch). */
+	bat?: "c" | "h";
 }
 
 export interface VisPriceExtreme {
@@ -104,6 +110,12 @@ export interface BuildVisPriceTimelineInput {
 	akkForecast?: ReadonlyMap<number, { ct: number; lo: number | null; hi: number | null }>;
 	forecastSource?: "energyforecast" | "akkudoktor" | null;
 	batteryAlloc: VisPriceAllocEntry[];
+	/** Gemessene Ladestände [ms, %] (Batterie-Bericht), aufsteigend. */
+	socHistory?: ReadonlyArray<readonly [number, number]>;
+	/** Ladestand jetzt (%). */
+	socNow?: number | null;
+	/** Batterie-Plan der Preisrechnung je Viertelstunde. */
+	batteryPlan?: ReadonlyArray<{ startIso: string; action: "grid_charge" | "hold" | "normal"; socEndPct: number | null }>;
 	wallboxAlloc: VisPriceAllocEntry[];
 	immersionAlloc: VisPriceAllocEntry[];
 	climateAlloc: VisPriceAllocEntry[];
@@ -197,6 +209,18 @@ export function emptyVisPriceTimeline(now: Date, timezone = VIS_PRICE_TIMEZONE):
 
 type AvgKey = "forecastCt" | "forecastAkkCt" | "efCt" | "akkCt" | "akkLo" | "akkHi";
 
+/** Stundenmittel: Ladestand am Ende der Stunde, Modus wenn er überwiegt. */
+function lastBat(bucket: VisPriceTimelineSlot[]): Partial<VisPriceTimelineSlot> {
+	const out: Partial<VisPriceTimelineSlot> = {};
+	for (let i = bucket.length - 1; i >= 0; i--) if (out.soc === undefined && bucket[i]!.soc !== undefined) out.soc = bucket[i]!.soc;
+	for (let i = bucket.length - 1; i >= 0; i--) if (out.socPlan === undefined && bucket[i]!.socPlan !== undefined) out.socPlan = bucket[i]!.socPlan;
+	const c = bucket.filter((b) => b.bat === "c").length;
+	const h = bucket.filter((b) => b.bat === "h").length;
+	if (c * 2 >= bucket.length && c > 0) out.bat = "c";
+	else if (h * 2 >= bucket.length && h > 0) out.bat = "h";
+	return out;
+}
+
 function avgField(bucket: VisPriceTimelineSlot[], key: AvgKey): number | null {
 	const vals = bucket.map((b) => b[key]).filter((v): v is number => typeof v === "number");
 	return vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
@@ -266,6 +290,22 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 
 	const dayPriced: Array<{ startIso: string; priceCt: number }> = [];
 	const slots: VisPriceTimelineSlot[] = [];
+	const batPlan = new Map<number, { action: string; socEndPct: number | null }>();
+	for (const b of input.batteryPlan ?? []) {
+		const ms = parseIsoMs(b.startIso);
+		if (ms !== null) batPlan.set(ms, b);
+	}
+	const socHist = [...(input.socHistory ?? [])].filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).sort((a, b) => a[0] - b[0]);
+	/** Letzter gemessener Ladestand bis zu diesem Zeitpunkt (höchstens 40 min alt). */
+	const socAt = (ms: number): number | null => {
+		let lo = 0, hi = socHist.length - 1, best = -1;
+		while (lo <= hi) {
+			const mid = (lo + hi) >> 1;
+			if (socHist[mid]![0] <= ms) { best = mid; lo = mid + 1; } else hi = mid - 1;
+		}
+		return best >= 0 && ms - socHist[best]![0] <= 40 * 60_000 ? socHist[best]![1] : null;
+	};
+	const socNow = typeof input.socNow === "number" && Number.isFinite(input.socNow) ? input.socNow : null;
 
 	for (const s of priced) {
 		if (s.priceCt !== null && localDateKeyInTimezone(new Date(s.startMs), timezone) === todayKey) {
@@ -278,11 +318,19 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 		if (ihStarts.has(s.startIso)) actions.push("immersion");
 		if (acStarts.has(s.startIso)) actions.push("climate");
 		const gbPriceOk = gbMin !== null && s.priceCt !== null && s.priceCt >= gbMin;
+		const isCurrent = nowMs >= s.startMs && nowMs < s.endMs;
+		const bp = batPlan.get(s.startMs);
+		const socPast = isCurrent ? socNow : s.endMs <= nowMs ? socAt(s.endMs) : null;
+		const batFields: Partial<VisPriceTimelineSlot> = {};
+		if (socPast !== null) batFields.soc = Math.round(socPast);
+		if (s.startMs >= nowMs - 15 * 60_000 && bp && bp.socEndPct !== null) batFields.socPlan = Math.round(bp.socEndPct * 10) / 10;
+		if (bp?.action === "grid_charge") batFields.bat = "c";
+		else if (bp?.action === "hold") batFields.bat = "h";
 		slots.push({
 			startIso: s.startIso,
 			endIso: s.endIso,
 			priceCt: s.priceCt,
-			current: nowMs >= s.startMs && nowMs < s.endMs,
+			current: isCurrent,
 			currentHour: hourKeyLocal(s.startMs, timezone) === nowHourKey,
 			gbPriceOk,
 			actions,
@@ -295,6 +343,7 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 				: {}),
 			...(forecastStarts.has(s.startMs) && efFc.has(s.startMs) ? { efCt: r2(efFc.get(s.startMs) as number) } : {}),
 			...(forecastStarts.has(s.startMs) && akkFc.has(s.startMs) ? akkFields(akkFc.get(s.startMs)!, r2) : {}),
+			...batFields,
 		});
 	}
 
@@ -323,6 +372,7 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 			...(bucket.every((b) => b.forecast) ? { forecast: true } : {}),
 			...(fcAvg === null ? {} : { forecastCt: fcAvg }),
 			...extra,
+			...lastBat(bucket),
 		});
 		bucket = [];
 	};

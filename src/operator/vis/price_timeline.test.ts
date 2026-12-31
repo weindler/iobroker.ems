@@ -292,3 +292,29 @@ describe("buildVisPriceTimeline (read-only reshape)", () => {
 		assert.ok(far.length > 0 && far.every((s) => s.akkCt === 19.4 && s.efCt === 26.12), "auch stündlich verdichtet");
 	});
 });
+
+describe("Preisgrafik mit Batterie (Wunsch 30.12.)", () => {
+	it("Ladestand gemessen (Vergangenheit), geplant (Zukunft) und Modus je Viertelstunde", () => {
+		const now = new Date("2026-12-31T06:50:00.000Z");
+		const q = (h: number, m: number) => new Date(Date.UTC(2026, 11, 31, h, m)).toISOString();
+		const grid = [q(6, 15), q(6, 30), q(6, 45), q(7, 0), q(7, 15)].map((s) => ({ startIso: s, priceCtPerKwh: 20 }));
+		const board = buildVisPriceTimeline({
+			now, currentPriceCt: 20, gbMinPriceCt: null, gbPriceAllowed: null, gridSlots: grid,
+			batteryAlloc: [], wallboxAlloc: [], immersionAlloc: [], climateAlloc: [],
+			socHistory: [[Date.parse(q(6, 28)), 52], [Date.parse(q(6, 44)), 50]],
+			socNow: 48,
+			batteryPlan: [
+				{ startIso: q(7, 0), action: "grid_charge", socEndPct: 58.4 },
+				{ startIso: q(7, 15), action: "hold", socEndPct: 58.2 },
+			],
+		});
+		const by = new Map(board.slots.map((s) => [s.startIso, s]));
+		assert.equal(by.get(q(6, 15))!.soc, 52);
+		assert.equal(by.get(q(6, 30))!.soc, 50);
+		assert.equal(by.get(q(6, 45))!.soc, 48, "jetzt = aktueller Ladestand");
+		assert.equal(by.get(q(7, 0))!.socPlan, 58.4);
+		assert.equal(by.get(q(7, 0))!.bat, "c");
+		assert.equal(by.get(q(7, 15))!.bat, "h");
+		assert.equal(by.get(q(7, 15))!.soc, undefined);
+	});
+});

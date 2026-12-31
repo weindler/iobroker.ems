@@ -4,8 +4,10 @@
  * Display only — never changes Thermal/Battery/EV/Climate/Planner decisions.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.socHistoryFromReport = socHistoryFromReport;
 exports.publishVisPriceTimeline = publishVisPriceTimeline;
 exports.publishVisPvHourly = publishVisPvHourly;
+const battery_plan_cache_1 = require("./battery_plan_cache");
 const states_1 = require("../daily_plan/states");
 const persist_1 = require("../../learning/power_rollup/persist");
 const hour_1 = require("../../learning/power_rollup/hour");
@@ -107,10 +109,28 @@ async function withPriceHistory(host, gridSlots, forecastOnly, nowMs) {
         return gridSlots;
     }
 }
+/** Ladestände aus dem Batterie-Bericht (Einträge t/soc alle ~15 min). */
+function socHistoryFromReport(raw) {
+    try {
+        const arr = typeof raw === "string" ? JSON.parse(raw) : raw;
+        const list = Array.isArray(arr) ? arr : Array.isArray(arr?.entries) ? arr.entries : [];
+        const out = [];
+        for (const e of list) {
+            const ms = typeof e?.t === "string" ? Date.parse(e.t) : NaN;
+            const soc = typeof e?.soc === "number" ? e.soc : NaN;
+            if (Number.isFinite(ms) && Number.isFinite(soc))
+                out.push([ms, soc]);
+        }
+        return out;
+    }
+    catch {
+        return [];
+    }
+}
 async function publishVisPriceTimeline(host, now = new Date()) {
     let board = (0, price_timeline_1.emptyVisPriceTimeline)(now);
     try {
-        const [gridSlotsRaw, gridNow, liveNow, gbMin, gbAllowed, batteryAlloc, wallboxAlloc, immersionAlloc, climateAlloc,] = await Promise.all([
+        const [gridSlotsRaw, gridNow, liveNow, gbMin, gbAllowed, batteryAlloc, wallboxAlloc, immersionAlloc, climateAlloc, batteryLog, socNowRaw,] = await Promise.all([
             readVal(host, grid_states_1.GRID_SUPPLY_STATE_IDS.slotsJson),
             readVal(host, grid_states_1.GRID_SUPPLY_STATE_IDS.currentPriceCtPerKwh),
             readVal(host, "live.price.now_ct_per_kwh"),
@@ -120,6 +140,8 @@ async function publishVisPriceTimeline(host, now = new Date()) {
             readVal(host, states_1.ALLOCATION_ADDON_STATE_IDS.wallbox.planJson),
             readVal(host, states_1.ALLOCATION_ADDON_STATE_IDS.immersion_heater.planJson),
             readVal(host, states_1.ALLOCATION_ADDON_STATE_IDS.air_conditioning.planJson),
+            readVal(host, "operator.report.battery_log_json"),
+            readVal(host, "live.battery.soc_pct"),
         ]);
         const currentPriceCt = (0, state_util_1.asNum)(liveNow) ?? (0, state_util_1.asNum)(gridNow);
         const gbMinPriceCt = (0, state_util_1.asNum)(gbMin);
@@ -143,6 +165,9 @@ async function publishVisPriceTimeline(host, now = new Date()) {
             wallboxAlloc: asAlloc(wallboxAlloc),
             immersionAlloc: asAlloc(immersionAlloc),
             climateAlloc: asAlloc(climateAlloc),
+            socHistory: socHistoryFromReport(batteryLog),
+            socNow: (0, state_util_1.asNum)(socNowRaw),
+            batteryPlan: (0, battery_plan_cache_1.getVisBatteryPlan)(),
         });
     }
     catch {

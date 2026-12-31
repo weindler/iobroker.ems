@@ -89,6 +89,7 @@ const from_forecast_context_1 = require("./unified/from_forecast_context");
 const cadence_1 = require("./unified/cadence");
 const materiality_1 = require("./unified/materiality");
 const quarter_freeze_1 = require("./unified/quarter_freeze");
+const battery_plan_cache_1 = require("../vis/battery_plan_cache");
 const battery_price_bridge_1 = require("./unified/battery_price_bridge");
 const climate_predictive_1 = require("../planning/climate_predictive");
 function acDemandDigestFromUnits(units) {
@@ -1050,6 +1051,7 @@ async function runDailyPlanTick(host, forecastPlan) {
                 await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, (0, battery_price_bridge_1.priceHoldUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
                 await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, (0, battery_price_bridge_1.priceTopOffUntilIso)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
                 await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceChargeStopSocPct, (0, battery_price_bridge_1.priceChargeStopSocPct)(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
+                (0, battery_plan_cache_1.setVisBatteryPlan)(lastUnifiedPlan.batteryPriceBridge?.usable ? lastUnifiedPlan.batteryPriceBridge.slotActions : []);
                 await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
             }
         }
@@ -1554,6 +1556,7 @@ async function runDailyPlanTick(host, forecastPlan) {
         await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceHoldUntilIso, holdUntil);
         await (0, state_write_1.setStateIfChanged)(host, ensure_states_3.BAT.runtime.priceTopOffUntilIso, (0, battery_price_bridge_1.priceTopOffUntilIso)(bridgeHold, now.getTime()));
         await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceChargeStopSocPct, (0, battery_price_bridge_1.priceChargeStopSocPct)(bridgeHold, now.getTime()));
+        (0, battery_plan_cache_1.setVisBatteryPlan)(bridgeHold?.usable ? bridgeHold.slotActions : []);
         await (0, state_write_1.setOptionalNumberIfChanged)(host, ensure_states_3.BAT.runtime.priceTargetSocPct, bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);
         await host.setStateAsync(ensure_states_3.BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
         await (0, state_write_1.setStateIfChanged)(host, states_1.DAILY_PLAN_STATE_IDS.status, plan.status);

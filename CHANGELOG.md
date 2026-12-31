@@ -8,6 +8,9 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- VIS-Preisgrafik: zeigt jetzt auch die Batterie — Ladestand gemessen (durchgezogen) und geplant (gestrichelt) auf eigener Achse rechts, dazu ein Band für Netzladen (blau) und Halten (grau); im Hinweis beim Antippen/Darüberfahren stehen Ladestand und Modus.
+- VIS-Preisgrafik: „Groß anzeigen“ öffnet sie als großes Fenster, passend für PC, Tablet und Handy (am Handy Vollbild, quer am besten). Am PC öffnet auch ein Klick auf die Grafik. Schließen mit ×, Klick daneben, Esc oder Zurück.
+
 - Batterie: Tageswechsel um Mitternacht — der Plan von gestern gilt weiter bis zur ersten Neuplanung; vorher fiel die Steuerung um 00:00 eine Viertelstunde auf Eigenverbrauch zurück und die Batterie entlud.
 - Batterie: Halten → Eigenverbrauch höchstens an der Viertelstundengrenze (kein Hin- und Herschalten des Backup-Puffers innerhalb einer Viertelstunde).
 - Klartext (VIS): zeigt die Ersparnis des Plans gegenüber normalem Eigenverbrauch.

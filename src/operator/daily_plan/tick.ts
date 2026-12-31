@@ -75,6 +75,7 @@ import {
 	type PlanActualSample,
 } from "./unified/materiality";
 import { freezeCurrentQuarterAllocations, quarterReplanDue } from "./unified/quarter_freeze";
+import { setVisBatteryPlan } from "../vis/battery_plan_cache";
 import { priceChargeStopSocPct, priceHoldUntilIso, priceTopOffUntilIso } from "./unified/battery_price_bridge";
 import { climateDemandDigest } from "../planning/climate_predictive";
 import type { UnifiedClimateUnitInput, UnifiedDayPlan, UnifiedDayPlannerInput } from "./unified/types";
@@ -1173,6 +1174,7 @@ export async function runDailyPlanTick(
 				);
 				await setStateIfChanged(host, BAT.runtime.priceTopOffUntilIso, priceTopOffUntilIso(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
 				await setOptionalNumberIfChanged(host, BAT.runtime.priceChargeStopSocPct, priceChargeStopSocPct(lastUnifiedPlan.batteryPriceBridge, now.getTime()));
+				setVisBatteryPlan(lastUnifiedPlan.batteryPriceBridge?.usable ? lastUnifiedPlan.batteryPriceBridge.slotActions : []);
 				await host.setStateAsync(BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });
 			}
 		} catch (e) {
@@ -1727,6 +1729,7 @@ export async function runDailyPlanTick(
 		await setStateIfChanged(host, BAT.runtime.priceHoldUntilIso, holdUntil);
 		await setStateIfChanged(host, BAT.runtime.priceTopOffUntilIso, priceTopOffUntilIso(bridgeHold, now.getTime()));
 		await setOptionalNumberIfChanged(host, BAT.runtime.priceChargeStopSocPct, priceChargeStopSocPct(bridgeHold, now.getTime()));
+		setVisBatteryPlan(bridgeHold?.usable ? bridgeHold.slotActions : []);
 		await setOptionalNumberIfChanged(host, BAT.runtime.priceTargetSocPct,
 			bridgeHold?.usable && bridgeHold.gridEnergyKwh > 0 ? bridgeHold.targetSocPct : null);
 		await host.setStateAsync(BAT.runtime.priceHoldHeartbeatIso, { val: now.toISOString(), ack: true });

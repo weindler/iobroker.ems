@@ -272,3 +272,28 @@ function alloc(contributionId, startIso, allocatedPowerW, extra = {}) {
         strict_1.default.ok(far.length > 0 && far.every((s) => s.akkCt === 19.4 && s.efCt === 26.12), "auch stündlich verdichtet");
     });
 });
+(0, node_test_1.describe)("Preisgrafik mit Batterie (Wunsch 30.12.)", () => {
+    (0, node_test_1.it)("Ladestand gemessen (Vergangenheit), geplant (Zukunft) und Modus je Viertelstunde", () => {
+        const now = new Date("2026-12-31T06:50:00.000Z");
+        const q = (h, m) => new Date(Date.UTC(2026, 11, 31, h, m)).toISOString();
+        const grid = [q(6, 15), q(6, 30), q(6, 45), q(7, 0), q(7, 15)].map((s) => ({ startIso: s, priceCtPerKwh: 20 }));
+        const board = (0, price_timeline_1.buildVisPriceTimeline)({
+            now, currentPriceCt: 20, gbMinPriceCt: null, gbPriceAllowed: null, gridSlots: grid,
+            batteryAlloc: [], wallboxAlloc: [], immersionAlloc: [], climateAlloc: [],
+            socHistory: [[Date.parse(q(6, 28)), 52], [Date.parse(q(6, 44)), 50]],
+            socNow: 48,
+            batteryPlan: [
+                { startIso: q(7, 0), action: "grid_charge", socEndPct: 58.4 },
+                { startIso: q(7, 15), action: "hold", socEndPct: 58.2 },
+            ],
+        });
+        const by = new Map(board.slots.map((s) => [s.startIso, s]));
+        strict_1.default.equal(by.get(q(6, 15)).soc, 52);
+        strict_1.default.equal(by.get(q(6, 30)).soc, 50);
+        strict_1.default.equal(by.get(q(6, 45)).soc, 48, "jetzt = aktueller Ladestand");
+        strict_1.default.equal(by.get(q(7, 0)).socPlan, 58.4);
+        strict_1.default.equal(by.get(q(7, 0)).bat, "c");
+        strict_1.default.equal(by.get(q(7, 15)).bat, "h");
+        strict_1.default.equal(by.get(q(7, 15)).soc, undefined);
+    });
+});

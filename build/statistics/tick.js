@@ -663,7 +663,14 @@ async function tickStatisticsSerialized(host, now) {
     const evCost = homeChargeKwh > 0 || invoiced.kwh > 0 || rewardsMob.creditEur !== null
         ? Math.round(evCostRaw * 100) / 100
         : null;
+    // Die Viertelstunden-Bewertung der Ladung (syncEnergeticTelemetry) nicht verwerfen — sonst fehlte
+    // für den laufenden Tag immer der E-Auto-Betrag (Fall 1.1.2027: Ladelauf 0,42 €, Karte „—“).
+    const prevMob = day.mobility;
     day.mobility = (0, compute_1.applyMobilityGridRewards)({
+        provisionalChargedKwh: prevMob?.provisionalChargedKwh ?? null,
+        provisionalPvKwh: prevMob?.provisionalPvKwh ?? null,
+        provisionalOtherKwh: prevMob?.provisionalOtherKwh ?? null,
+        provisionalCostEur: prevMob?.provisionalCostEur ?? null,
         dateKey,
         homePvKwh: rt.homePvKwh > 0 ? Math.round(rt.homePvKwh * 1000) / 1000 : null,
         homeGridKwh: rt.homeGridKwh > 0 ? Math.round(rt.homeGridKwh * 1000) / 1000 : null,

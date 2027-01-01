@@ -119,3 +119,31 @@ const archive_js_1 = require("./archive.js");
         await (0, promises_1.rm)(dir, { recursive: true, force: true });
     }
 });
+(0, node_test_1.it)("Fall 1.1.2027: laufender Tag behält die Viertelstunden-Bewertung der Autoladung", async () => {
+    const dir = await (0, promises_1.mkdtemp)((0, node_path_1.join)((0, node_os_1.tmpdir)(), "ems-stat-prov-"));
+    const states = new Map();
+    const host = {
+        config: { statistics_enabled: true },
+        getAbsolutePath: (category = "") => (0, node_path_1.join)(dir, category),
+        getStateAsync: async (id) => states.get(id) ?? null,
+        getForeignStateAsync: async () => null,
+        setStateAsync: async (id, state) => { states.set(id, state); },
+    };
+    try {
+        (0, tick_js_1.__resetStatisticsForTest)();
+        const ledger = (0, persist_js_1.emptyPersist)(new Date("2027-01-01T12:00:00Z"));
+        const today = (0, persist_js_1.emptyDayRecord)("2027-01-01");
+        today.mobility.provisionalChargedKwh = 2.756;
+        today.mobility.provisionalCostEur = 0.42;
+        ledger.days["2027-01-01"] = today;
+        await (0, persist_js_1.writeStatisticsPersist)((0, node_path_1.join)(dir, "statistics"), ledger);
+        await (0, tick_js_1.tickStatistics)(host, new Date("2027-01-01T12:00:00Z"));
+        const archive = await (0, archive_js_1.readCurrentStatistics)((0, node_path_1.join)(dir, "statistics"));
+        strict_1.default.equal(archive.days["2027-01-01"].mobility.provisionalCostEur, 0.42);
+        strict_1.default.equal(archive.days["2027-01-01"].mobility.provisionalChargedKwh, 2.756);
+    }
+    finally {
+        (0, tick_js_1.__resetStatisticsForTest)();
+        await (0, promises_1.rm)(dir, { recursive: true, force: true });
+    }
+});

@@ -112,3 +112,31 @@ it("berechnet Hausvergleich für alle auswählbaren Zeiträume aus gepaarten Tib
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+it("Fall 1.1.2027: laufender Tag behält die Viertelstunden-Bewertung der Autoladung", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "ems-stat-prov-"));
+	const states = new Map<string, ioBroker.State>();
+	const host: StatisticsHost = {
+		config: { statistics_enabled: true },
+		getAbsolutePath: (category = "") => join(dir, category),
+		getStateAsync: async (id) => states.get(id) ?? null,
+		getForeignStateAsync: async () => null,
+		setStateAsync: async (id, state) => { states.set(id, state as ioBroker.State); },
+	};
+	try {
+		__resetStatisticsForTest();
+		const ledger = emptyPersist(new Date("2027-01-01T12:00:00Z"));
+		const today = emptyDayRecord("2027-01-01");
+		today.mobility.provisionalChargedKwh = 2.756;
+		today.mobility.provisionalCostEur = 0.42;
+		ledger.days["2027-01-01"] = today;
+		await writeStatisticsPersist(join(dir, "statistics"), ledger);
+		await tickStatistics(host, new Date("2027-01-01T12:00:00Z"));
+		const archive = await readCurrentStatistics(join(dir, "statistics"));
+		assert.equal(archive.days["2027-01-01"].mobility.provisionalCostEur, 0.42);
+		assert.equal(archive.days["2027-01-01"].mobility.provisionalChargedKwh, 2.756);
+	} finally {
+		__resetStatisticsForTest();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

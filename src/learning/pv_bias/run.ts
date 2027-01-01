@@ -12,7 +12,7 @@ import {
 } from "./snapshot";
 import type { HistoryQueryHost } from "../history_query";
 import type { PvBiasComputeResult } from "./types";
-import { altSourceConfigFromAdapter, altTodayForGuard, applyAltSourceGuard, BLEND_MIN_PAIRED_DAYS, blendSources, buildSourceCompare } from "./alt_source";
+import { altSourceConfigFromAdapter, altTodayForGuard, applyAltSourceGuard, BLEND_MIN_PAIRED_DAYS, blendSources, buildSourceCompare, pvBlendStatusDe, pvSourceLabel } from "./alt_source";
 import { localDateKey } from "./dates";
 import { readAltLive, runAltSourceCapture, withRollupActuals } from "./alt_source_run";
 
@@ -102,6 +102,7 @@ async function publishAltSourceInfo(
 	const unguardedTomorrow = result.correctedTomorrowKwh;
 
 	let guardStatus = "none";
+	let visStatus = "";
 	if (!altCfg.guardEnabled) {
 		guardStatus = "none: Guard in Admin deaktiviert";
 	} else if (cmp.pairedDays >= BLEND_MIN_PAIRED_DAYS) {
@@ -111,6 +112,16 @@ async function publishAltSourceInfo(
 		if (bt.active) await setNumIfValid(host, "learning.pv_bias.corrected_today_kwh", bt.valueKwh);
 		if (bm.active) await setNumIfValid(host, "learning.pv_bias.corrected_tomorrow_kwh", bm.valueKwh);
 		guardStatus = bt.active || bm.active ? `blend: heute ${bt.reasonDe} Morgen: ${bm.reasonDe}` : `none: ${bt.reasonDe}`;
+		visStatus = bt.active || bm.active
+			? pvBlendStatusDe({
+				todayKwh: bt.active ? bt.valueKwh : result.correctedTodayKwh,
+				tomorrowKwh: bm.active ? bm.valueKwh : result.correctedTomorrowKwh,
+				weightAlt: bt.active ? bt.weightAlt : bm.weightAlt,
+				pairedDays: cmp.pairedDays,
+				mainLabel: pvSourceLabel(cfg.rawTodayStateId, "Hauptquelle"),
+				altLabel: pvSourceLabel(altCfg.todayStateId, "Zweitquelle"),
+			})
+			: "";
 	} else {
 		const guard = applyAltSourceGuard({
 			correctedTodayKwh: result.correctedTodayKwh,
@@ -127,6 +138,7 @@ async function publishAltSourceInfo(
 		if (guard.guardToday || guard.guardTomorrow) host.log.debug?.(`PV-Guard: ${guard.reasonDe}`);
 	}
 	await host.setStateAsync("learning.pv_bias.guard_status", { val: guardStatus, ack: true });
+	await host.setStateAsync("learning.pv_bias.status_de", { val: visStatus, ack: true });
 	await host.setStateAsync("learning.pv_bias.compare_json", {
 		val: JSON.stringify({
 			pairedDays: cmp.pairedDays,

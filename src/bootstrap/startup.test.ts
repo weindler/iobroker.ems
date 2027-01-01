@@ -495,10 +495,11 @@ describe("bootstrap cold start recovery", () => {
 		 * +2 für Plan in Klartext und Anstecken-Tipp (operator.plain_text_de, operator.car_advice_json), Obergrenze 797.
 		 * +4 für Sonnen-Neustart (gelernt, Vorhersage) und Auto-Nutzung (Log, Zusammenfassung), Obergrenze 801.
 		 * +1 für die Akkudoktor-Preisprognose (learning.energyforecast.akkudoktor_status_de), +1 für Pflege-Volladung durchladen bis (addons.battery.runtime.price_topoff_until_iso), +1 für Netzladen-Stopp der Viertelstunde (addons.battery.runtime.price_charge_stop_soc_pct), Obergrenze 804.
+		 * +1 für den PV-Klartext der Quellenmischung (learning.pv_bias.status_de), Obergrenze 805.
 		 * State-Explosionen bleiben sichtbar.
 		 */
 		assert.ok(
-			states <= 804,
+			states <= 805,
 			`empty-config states=${states} channels=${channels} areas=${JSON.stringify(byArea)}`,
 		);
 		assert.ok(states >= 250, `unexpectedly small surface states=${states}`);

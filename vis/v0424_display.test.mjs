@@ -7,7 +7,7 @@ function display(states={}) {
   const html=readFileSync(new URL('./ems-charts.html',import.meta.url),'utf8');
   let script=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
   script=script.replace('if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();',
-    'window.qa={cache:cache,renderBatteryPage:renderBatteryPage,renderClimatePage:renderClimatePage,renderThermalPage:renderThermalPage,renderWallboxPage:renderWallboxPage,renderStatistics:renderStatistics,renderHorizon:renderHorizon};');
+    'window.qa={cache:cache,renderBatteryPage:renderBatteryPage,renderClimatePage:renderClimatePage,renderThermalPage:renderThermalPage,renderWallboxPage:renderWallboxPage,renderStatistics:renderStatistics,renderHorizon:renderHorizon,renderPriceBoard:renderPriceBoard};');
   const elements=new Map();
   const element=()=>({innerHTML:'',value:'',options:[],style:{},classList:{add(){},remove(){},toggle(){}},
     querySelector(){return null;},querySelectorAll(){return [];},addEventListener(){},getAttribute(){return null;},setAttribute(){}});
@@ -44,4 +44,16 @@ it('Gesamtersparnis-Karte zeigt Ersparnis und Hochrechnung',()=>{
   assert.match(html,/Gesamtersparnis/);
   assert.match(html,/310,00 €/);
   assert.match(html,/1886,00 €/);
+});
+it('Preisgrafik zeigt die gemischte Prognose und den Status',()=>{
+  const t0=Date.parse('2027-01-02T10:00:00Z');
+  const slots=[];
+  for(let i=0;i<16;i++){const st=new Date(t0+i*900000).toISOString();slots.push({startIso:st,endIso:new Date(t0+(i+1)*900000).toISOString(),priceCt:25+i*0.1,forecast:i>3,current:i===0,efCt:i>3?24:null,akkCt:i>3?26:null});}
+  const {qa,elements}=display({'operator.vis.price_timeline_json':{slots,forecastSource:'akkudoktor',forecastBlend:{ef:0.48,akk:0.52}},
+    'learning.energyforecast.akkudoktor_status_de':'Fehler letzte 14 Tage: 3.37 ct/kWh. Planung nutzt: Mischung.'});
+  qa.renderPriceBoard();
+  const html=elements.get('ems-price').innerHTML;
+  assert.match(html,/Mischung 48 % Energyforecast \/ 52 % Akkudoktor \(nutzt die Planung\)/);
+  assert.match(html,/Akkudoktor \(Anteil\)/);
+  assert.match(html,/Preisprognose: Fehler letzte 14 Tage: 3,37 ct/);
 });

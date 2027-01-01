@@ -34,7 +34,7 @@ import {
 	getEnergyforecastFrozenForecast,
 	getEnergyforecastPrice15MinSlots,
 } from "../../learning/energyforecast/run";
-import { getActivePriceForecastSource, getAkkudoktorForecastBand, getAkkudoktorFrozenForecast } from "../../learning/akkudoktor/run";
+import { getActivePriceForecastSource, getPriceBlendWeights, getAkkudoktorForecastBand, getAkkudoktorFrozenForecast } from "../../learning/akkudoktor/run";
 import { asNum, type StateHost } from "../../ems_light/state_util";
 import { setStateIfChanged } from "../../policy/core/state_write";
 import { BAT } from "../../addons/battery/ensure_states";
@@ -195,6 +195,7 @@ export async function publishVisPriceTimeline(host: StateHost, now = new Date())
 			efForecastCt: getEnergyforecastForecastOnly(now.getTime() - 15 * 60_000),
 			akkForecast: getAkkudoktorForecastBand(now.getTime() - 15 * 60_000),
 			forecastSource: forecastOnly.size > 0 ? getActivePriceForecastSource() : null,
+			forecastBlend: forecastOnly.size > 0 ? getPriceBlendWeights() : null,
 			batteryAlloc: asAlloc(batteryAlloc),
 			wallboxAlloc: asAlloc(wallboxAlloc),
 			immersionAlloc: asAlloc(immersionAlloc),

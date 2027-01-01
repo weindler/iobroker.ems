@@ -729,6 +729,8 @@ var stateIds=[
 	INST+".learning.pv_bias.model_bias_pct",
 	INST+".learning.pv_bias.applied_bias_pct",
 	INST+".learning.pv_bias.confidence_pct",
+	INST+".learning.pv_bias.status_de",
+	INST+".learning.energyforecast.akkudoktor_status_de",
 	INST+".learning.pv_bias.sample_days_14d",
 	INST+".learning.pv_bias.sample_days_90d",
 	INST+".learning.pv_bias.coverage_pct",
@@ -2561,7 +2563,7 @@ function renderPriceBoard(target,box){
 	var bandHi=prices.length?Math.max.apply(null,prices):1;
 	var fvals=[];
 	for(i=0;i<slots.length;i++){var fv0=num(slots[i].forecastCt);if(fv0!==null)fvals.push(fv0);}
-	var akkCol="#56d4bc",efCol="#e3b341",fcSrc=meta.forecastSource||null,srcAkk=fcSrc==="akkudoktor";
+	var akkCol="#56d4bc",efCol="#e3b341",fcSrc=meta.forecastSource||null,srcAkk=fcSrc==="akkudoktor",fcMix=fcSrc&&meta.forecastBlend&&num(meta.forecastBlend.ef)!==null?meta.forecastBlend:null;
 	var extraVals=[],hasAkkPast=false,hasEfFut=false,hasAkkFut=false,hasBand=false;
 	for(i=0;i<slots.length;i++){
 		["forecastAkkCt","efCt","akkCt","akkLo","akkHi"].forEach(function(k){var v0=num(slots[i][k]);if(v0!==null)extraVals.push(v0);});
@@ -2705,7 +2707,13 @@ function renderPriceBoard(target,box){
 	var otherKey=srcAkk?"efCt":"akkCt",otherCol=srcAkk?efCol:akkCol;
 	var otherPath=fcSrc?fieldPath(otherKey):"";
 	var otherSvg=otherPath?'<path d="'+otherPath+'" fill="none" stroke="'+otherCol+'" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.85" vector-effect="non-scaling-stroke"/>':"";
-	var mainFcCol=srcAkk?akkCol:"#d29922";
+	// Mischung: Prognoselinie = Mischung (Planung), beide Einzelquellen dünn zum Vergleich.
+	var mixEfPath=fcMix?fieldPath("efCt"):"",mixAkkPath=fcMix?fieldPath("akkCt"):"";
+	if(fcMix){
+		otherSvg=(mixEfPath?'<path d="'+mixEfPath+'" fill="none" stroke="'+efCol+'" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7" vector-effect="non-scaling-stroke"/>':"")
+			+(mixAkkPath?'<path d="'+mixAkkPath+'" fill="none" stroke="'+akkCol+'" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7" vector-effect="non-scaling-stroke"/>':"");
+	}
+	var mainFcCol=fcMix?"#e6edf3":srcAkk?akkCol:"#d29922";
 	// Batterie: Ladestand (rechte Achse 0–100 %), gemessen durchgezogen, geplant gestrichelt; Band unten = Modus.
 	var batCol="#bc8cff",batSvg="";
 	if(hasBat){
@@ -2789,8 +2797,9 @@ function renderPriceBoard(target,box){
 		+'<span><i class="ems-sw" style="background:#f0b429"></i>jetzt</span>'
 		+(frozenPath?'<span><i class="ems-sw" style="background:transparent;border-top:2px dotted '+efCol+';height:0;width:10px;border-radius:0"></i>früher prognostiziert (Energyforecast)</span>':'')
 		+(akkPast?'<span><i class="ems-sw" style="background:transparent;border-top:2px dotted '+akkCol+';height:0;width:10px;border-radius:0"></i>früher prognostiziert (Akkudoktor)</span>':'')
-		+(slots.some(function(x){return x.forecast;})?'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+mainFcCol+';height:0;width:10px;border-radius:0"></i>Prognose'+(fcSrc?' '+(srcAkk?'Akkudoktor':'Energyforecast')+' (nutzt die Planung)':' (noch nicht veröffentlicht)')+'</span>':'')
-		+(otherSvg?'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+otherCol+';height:0;width:10px;border-radius:0"></i>'+(srcAkk?'Energyforecast':'Akkudoktor')+' (zum Vergleich)</span>':'')
+		+(slots.some(function(x){return x.forecast;})?'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+mainFcCol+';height:0;width:10px;border-radius:0"></i>Prognose'+(fcMix?' Mischung '+Math.round(fcMix.ef*100)+' % Energyforecast / '+Math.round(fcMix.akk*100)+' % Akkudoktor (nutzt die Planung)':fcSrc?' '+(srcAkk?'Akkudoktor':'Energyforecast')+' (nutzt die Planung)':' (noch nicht veröffentlicht)')+'</span>':'')
+		+(fcMix?(mixEfPath?'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+efCol+';height:0;width:10px;border-radius:0"></i>Energyforecast (Anteil)</span>':'')+(mixAkkPath?'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+akkCol+';height:0;width:10px;border-radius:0"></i>Akkudoktor (Anteil)</span>':'')
+			:otherSvg?'<span><i class="ems-sw" style="background:transparent;border-top:2px dashed '+otherCol+';height:0;width:10px;border-radius:0"></i>'+(srcAkk?'Energyforecast':'Akkudoktor')+' (zum Vergleich)</span>':'')
 		+(bandSvg?'<span><i class="ems-sw" style="background:'+akkCol+'33"></i>Akkudoktor 80-%-Band</span>':'')
 		+'<span><i class="ems-sw" style="background:#58a6ff44;border:1px solid #58a6ff"></i>aktuelle Stunde</span>'
 		+'<span><i class="ems-sw" style="background:#3fb950"></i>günstig</span>'
@@ -2803,7 +2812,8 @@ function renderPriceBoard(target,box){
 		+'<span><i class="ems-sw" style="background:#d2a8ff"></i>Wallbox</span>'
 		+'<span><i class="ems-sw" style="background:#ffa657"></i>Heizstab</span>'
 		+'<span><i class="ems-sw" style="background:#79c0ff"></i>Klima</span>'
-		+"</div>";
+		+"</div>"
+		+(fcSrc&&txt(g("learning.energyforecast.akkudoktor_status_de"),"")?'<div class="ems-pv-foot">Preisprognose: '+esc(txt(g("learning.energyforecast.akkudoktor_status_de"),"").replace(/(\d)\.(\d)/g,"$1,$2"))+'</div>':'');
 }
 
 function renderPricePopup(){
@@ -3053,6 +3063,7 @@ function renderLage(){
 		+(pvChartMode==="week"?pvWeekSvg(pvh,snap):pvChartSvg(pvh,pvChartMode))
 		+'<div class="ems-price-legend"><span><i class="ems-sw" style="background:#e3b341"></i>EMS-Prognose (angepasst an Ihre Anlage)</span><span><i class="ems-sw" style="background:transparent;border-top:2px dashed #bc8cff;height:0;width:10px;border-radius:0"></i>Brightsky (Wetterdienst)</span><span><i class="ems-sw" style="background:#3fb950"></i>gemessen</span><span><i class="ems-sw" style="background:#58a6ff44;border:1px solid #58a6ff"></i>jetzt</span></div>'
 		+'<div class="ems-pv-grid"><div class="ems-pv-day"><b>Heute</b><div class="ems-pv-detail">'+todayTxt+'</div></div><div class="ems-pv-day"><b>Morgen</b><div class="ems-pv-detail">'+tomorrowTxt+'</div></div></div>'
+		+(txt(g("learning.pv_bias.status_de"),"")?'<div class="ems-pv-foot">'+esc(txt(g("learning.pv_bias.status_de"),""))+'</div>':'')
 		+details+'<div class="ems-pv-foot">'+esc(line)+'</div>';
 }
 

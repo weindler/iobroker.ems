@@ -207,3 +207,27 @@ export function blendSources(input: BlendInput): BlendResult {
 		reasonDe: `Gemischt nach Fehler der letzten ${c.pairedDays} Tage (Haupt ${em} %, Zweit ${ea} %): ${main.toFixed(2)} und ${altCorr.toFixed(2)} kWh → ${v.toFixed(2)} kWh.`,
 	};
 }
+
+/** Anzeigename einer Prognosequelle aus ihrer State-ID (für den VIS-Text). */
+export function pvSourceLabel(stateId: string | null | undefined, fallback: string): string {
+	const id = (stateId ?? "").toLowerCase();
+	if (id.includes("brightsky")) return "Bright Sky";
+	if (id.includes("solcast")) return "Solcast";
+	if (id.includes("pvforecast")) return "Solcast";
+	if (id.includes("forecastsolar") || id.includes("forecast_solar")) return "Forecast.Solar";
+	return fallback;
+}
+
+/** Kurzer Klartext für die Betriebsseite. */
+export function pvBlendStatusDe(args: {
+	todayKwh: number | null;
+	tomorrowKwh: number | null;
+	weightAlt: number;
+	pairedDays: number;
+	mainLabel: string;
+	altLabel: string;
+}): string {
+	const f = (v: number | null) => (v === null ? "—" : v.toFixed(1).replace(".", ","));
+	const wa = Math.round(args.weightAlt * 100);
+	return `PV-Vorhersage heute ${f(args.todayKwh)} kWh, morgen ${f(args.tomorrowKwh)} kWh — ${args.mainLabel} ${100 - wa} % und ${args.altLabel} ${wa} % gemischt, nach ihrem Fehler der letzten ${args.pairedDays} Tage.`;
+}

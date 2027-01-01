@@ -66,6 +66,7 @@ async function publishAltSourceInfo(host, result, altCfg, actualStateId) {
     const unguardedToday = result.correctedTodayKwh;
     const unguardedTomorrow = result.correctedTomorrowKwh;
     let guardStatus = "none";
+    let visStatus = "";
     if (!altCfg.guardEnabled) {
         guardStatus = "none: Guard in Admin deaktiviert";
     }
@@ -78,6 +79,16 @@ async function publishAltSourceInfo(host, result, altCfg, actualStateId) {
         if (bm.active)
             await setNumIfValid(host, "learning.pv_bias.corrected_tomorrow_kwh", bm.valueKwh);
         guardStatus = bt.active || bm.active ? `blend: heute ${bt.reasonDe} Morgen: ${bm.reasonDe}` : `none: ${bt.reasonDe}`;
+        visStatus = bt.active || bm.active
+            ? (0, alt_source_1.pvBlendStatusDe)({
+                todayKwh: bt.active ? bt.valueKwh : result.correctedTodayKwh,
+                tomorrowKwh: bm.active ? bm.valueKwh : result.correctedTomorrowKwh,
+                weightAlt: bt.active ? bt.weightAlt : bm.weightAlt,
+                pairedDays: cmp.pairedDays,
+                mainLabel: (0, alt_source_1.pvSourceLabel)(cfg.rawTodayStateId, "Hauptquelle"),
+                altLabel: (0, alt_source_1.pvSourceLabel)(altCfg.todayStateId, "Zweitquelle"),
+            })
+            : "";
     }
     else {
         const guard = (0, alt_source_1.applyAltSourceGuard)({
@@ -98,6 +109,7 @@ async function publishAltSourceInfo(host, result, altCfg, actualStateId) {
             host.log.debug?.(`PV-Guard: ${guard.reasonDe}`);
     }
     await host.setStateAsync("learning.pv_bias.guard_status", { val: guardStatus, ack: true });
+    await host.setStateAsync("learning.pv_bias.status_de", { val: visStatus, ack: true });
     await host.setStateAsync("learning.pv_bias.compare_json", {
         val: JSON.stringify({
             pairedDays: cmp.pairedDays,

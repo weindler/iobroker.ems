@@ -311,6 +311,7 @@ function buildVisPriceTimeline(input) {
         windowStartIso: new Date(windowStartMs).toISOString(),
         windowEndIso: new Date(windowEndMs).toISOString(),
         forecastSource: input.forecastSource ?? null,
+        forecastBlend: input.forecastSource ? (input.forecastBlend ?? null) : null,
         slots: compact,
     };
 }

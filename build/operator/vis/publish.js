@@ -161,6 +161,7 @@ async function publishVisPriceTimeline(host, now = new Date()) {
             efForecastCt: (0, run_1.getEnergyforecastForecastOnly)(now.getTime() - 15 * 60_000),
             akkForecast: (0, run_2.getAkkudoktorForecastBand)(now.getTime() - 15 * 60_000),
             forecastSource: forecastOnly.size > 0 ? (0, run_2.getActivePriceForecastSource)() : null,
+            forecastBlend: forecastOnly.size > 0 ? (0, run_2.getPriceBlendWeights)() : null,
             batteryAlloc: asAlloc(batteryAlloc),
             wallboxAlloc: asAlloc(wallboxAlloc),
             immersionAlloc: asAlloc(immersionAlloc),

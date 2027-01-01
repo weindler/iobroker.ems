@@ -73,6 +73,8 @@ export interface VisPriceTimeline {
 	windowEndIso: string;
 	/** Welche Prognose die Planung nutzt (null = keine Prognose im Spiel). */
 	forecastSource?: "energyforecast" | "akkudoktor" | null;
+	/** Mischgewichte, wenn die Planung beide Prognosen mischt (dann ist die Prognoselinie die Mischung). */
+	forecastBlend?: { ef: number; akk: number } | null;
 	slots: VisPriceTimelineSlot[];
 }
 
@@ -109,6 +111,7 @@ export interface BuildVisPriceTimelineInput {
 	/** Startzeit (ms) → Akkudoktor-Prognose mit Band (Zukunft). */
 	akkForecast?: ReadonlyMap<number, { ct: number; lo: number | null; hi: number | null }>;
 	forecastSource?: "energyforecast" | "akkudoktor" | null;
+	forecastBlend?: { ef: number; akk: number } | null;
 	batteryAlloc: VisPriceAllocEntry[];
 	/** Gemessene Ladestände [ms, %] (Batterie-Bericht), aufsteigend. */
 	socHistory?: ReadonlyArray<readonly [number, number]>;
@@ -401,6 +404,7 @@ export function buildVisPriceTimeline(input: BuildVisPriceTimelineInput): VisPri
 		windowStartIso: new Date(windowStartMs).toISOString(),
 		windowEndIso: new Date(windowEndMs).toISOString(),
 		forecastSource: input.forecastSource ?? null,
+		forecastBlend: input.forecastSource ? (input.forecastBlend ?? null) : null,
 		slots: compact,
 	};
 }

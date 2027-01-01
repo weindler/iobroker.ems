@@ -16,6 +16,8 @@ exports.modelIsWeak = modelIsWeak;
 exports.applyAltSourceGuard = applyAltSourceGuard;
 exports.buildSourceCompare = buildSourceCompare;
 exports.blendSources = blendSources;
+exports.pvSourceLabel = pvSourceLabel;
+exports.pvBlendStatusDe = pvBlendStatusDe;
 exports.DEFAULT_ALT_TODAY_STATE = "brightsky.0.daily.00.solar_estimate";
 exports.DEFAULT_ALT_TOMORROW_STATE = "brightsky.0.daily.01.solar_estimate";
 /** Guard greift ab diesem Verhältnis korrigierter Hauptforecast / Alt-Quelle. */
@@ -160,4 +162,23 @@ function blendSources(input) {
         weightAlt: Math.round(wA * 100) / 100,
         reasonDe: `Gemischt nach Fehler der letzten ${c.pairedDays} Tage (Haupt ${em} %, Zweit ${ea} %): ${main.toFixed(2)} und ${altCorr.toFixed(2)} kWh → ${v.toFixed(2)} kWh.`,
     };
+}
+/** Anzeigename einer Prognosequelle aus ihrer State-ID (für den VIS-Text). */
+function pvSourceLabel(stateId, fallback) {
+    const id = (stateId ?? "").toLowerCase();
+    if (id.includes("brightsky"))
+        return "Bright Sky";
+    if (id.includes("solcast"))
+        return "Solcast";
+    if (id.includes("pvforecast"))
+        return "Solcast";
+    if (id.includes("forecastsolar") || id.includes("forecast_solar"))
+        return "Forecast.Solar";
+    return fallback;
+}
+/** Kurzer Klartext für die Betriebsseite. */
+function pvBlendStatusDe(args) {
+    const f = (v) => (v === null ? "—" : v.toFixed(1).replace(".", ","));
+    const wa = Math.round(args.weightAlt * 100);
+    return `PV-Vorhersage heute ${f(args.todayKwh)} kWh, morgen ${f(args.tomorrowKwh)} kWh — ${args.mainLabel} ${100 - wa} % und ${args.altLabel} ${wa} % gemischt, nach ihrem Fehler der letzten ${args.pairedDays} Tage.`;
 }

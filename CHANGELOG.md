@@ -8,6 +8,11 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Preisgrafik: Die gestrichelte Prognoselinie ist jetzt die Mischung, mit der die Planung rechnet (Legende mit Anteilen). Energyforecast und Akkudoktor sind dünn zum Vergleich eingezeichnet.
+- Preisgrafik: Unter der Grafik steht der Status der Preisprognose (Aufschlag, Fehler, Mischung).
+- PV-Prognose: Unter der Grafik steht ein kurzer Klartext, zum Beispiel „heute 8,0 kWh, morgen 5,7 kWh — Solcast 50 % und Bright Sky 50 % gemischt, nach ihrem Fehler der letzten 20 Tage“ (neuer Datenpunkt learning.pv_bias.status_de).
+- Statistik: Der laufende Tag zeigt den E-Auto-Betrag jetzt sofort. Bisher wurde die Bewertung der Ladung jede Minute wieder verworfen, deshalb stand „—“ da.
+
 - Statistik: neue Karte „Gesamtersparnis“ für jeden Zeitraum (Tag, Monat, Jahr …). Sie zeigt, was Strom (ganzer Hausverbrauch zum Festtarif) und Sprit (Verbrenner für dieselben km) ohne PV, Speicher und E-Auto gekostet hätten, und was tatsächlich bezahlt wurde (Tibber − Einspeisung − Grid Rewards + Schnelllader). Die Differenz ist die Ersparnis.
 - Statistik: ab 28 Tagen zusätzlich eine grobe Hochrechnung aufs Jahr.
 - Statistik: Fehlen Verbrauchsmessungen im Zeitraum, zeigt die Karte keine Summe, weil sie sonst zu niedrig wäre. Sie nennt die gemessenen Tage.

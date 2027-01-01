@@ -57,7 +57,7 @@ async function writePvBiasResult(host, result, actualTodayKwh) {
  * Zweitquelle: Live-Werte, Quellenvergleich und Guard. Der Guard ersetzt nur die korrigierten
  * Planungswerte (corrected_*_kwh) durch den niedrigeren Wert, wenn das Bias-Modell schwach belegt ist.
  */
-async function publishAltSourceInfo(host, result, altCfg, actualStateId) {
+async function publishAltSourceInfo(host, result, altCfg, actualStateId, mainStateId) {
     const alt = await (0, alt_source_run_1.readAltLive)(host, altCfg);
     await setNumIfValid(host, "learning.pv_bias.alt_today_kwh", alt.today);
     await setNumIfValid(host, "learning.pv_bias.alt_tomorrow_kwh", alt.tomorrow);
@@ -85,7 +85,7 @@ async function publishAltSourceInfo(host, result, altCfg, actualStateId) {
                 tomorrowKwh: bm.active ? bm.valueKwh : result.correctedTomorrowKwh,
                 weightAlt: bt.active ? bt.weightAlt : bm.weightAlt,
                 pairedDays: cmp.pairedDays,
-                mainLabel: (0, alt_source_1.pvSourceLabel)(cfg.rawTodayStateId, "Hauptquelle"),
+                mainLabel: (0, alt_source_1.pvSourceLabel)(mainStateId, "Hauptquelle"),
                 altLabel: (0, alt_source_1.pvSourceLabel)(altCfg.todayStateId, "Zweitquelle"),
             })
             : "";
@@ -201,7 +201,7 @@ async function runPvBiasLearning(host) {
             (await (0, history_1.readStateNum)(host, cfg.historyActualStateId));
         await writePvBiasResult(host, result, todayActual);
         try {
-            await publishAltSourceInfo(host, result, altCfg, cfg.historyActualStateId);
+            await publishAltSourceInfo(host, result, altCfg, cfg.historyActualStateId, cfg.rawTodayStateId || cfg.historyForecastStateId);
         }
         catch (e) {
             host.log.warn(`PV-Zweitquelle: Auswertung fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`);

@@ -8,6 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Korrektur zu 0.4.180: Der PV-Klartext hat einen Fehler im Lernlauf ausgelöst. Bitte 0.4.181 installieren.
+
 - Preisgrafik: Die gestrichelte Prognoselinie ist jetzt die Mischung, mit der die Planung rechnet (Legende mit Anteilen). Energyforecast und Akkudoktor sind dünn zum Vergleich eingezeichnet.
 - Preisgrafik: Unter der Grafik steht der Status der Preisprognose (Aufschlag, Fehler, Mischung).
 - PV-Prognose: Unter der Grafik steht ein kurzer Klartext, zum Beispiel „heute 8,0 kWh, morgen 5,7 kWh — Solcast 50 % und Bright Sky 50 % gemischt, nach ihrem Fehler der letzten 20 Tage“ (neuer Datenpunkt learning.pv_bias.status_de).

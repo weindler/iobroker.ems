@@ -89,6 +89,7 @@ async function publishAltSourceInfo(
 	result: PvBiasComputeResult,
 	altCfg: ReturnType<typeof altSourceConfigFromAdapter>,
 	actualStateId: string,
+	mainStateId: string,
 ): Promise<void> {
 	const alt = await readAltLive(host, altCfg);
 	await setNumIfValid(host, "learning.pv_bias.alt_today_kwh", alt.today);
@@ -118,7 +119,7 @@ async function publishAltSourceInfo(
 				tomorrowKwh: bm.active ? bm.valueKwh : result.correctedTomorrowKwh,
 				weightAlt: bt.active ? bt.weightAlt : bm.weightAlt,
 				pairedDays: cmp.pairedDays,
-				mainLabel: pvSourceLabel(cfg.rawTodayStateId, "Hauptquelle"),
+				mainLabel: pvSourceLabel(mainStateId, "Hauptquelle"),
 				altLabel: pvSourceLabel(altCfg.todayStateId, "Zweitquelle"),
 			})
 			: "";
@@ -259,7 +260,7 @@ export async function runPvBiasLearning(host: PvBiasRunHost): Promise<void> {
 			(await readStateNum(host, cfg.historyActualStateId));
 		await writePvBiasResult(host, result, todayActual);
 		try {
-			await publishAltSourceInfo(host, result, altCfg, cfg.historyActualStateId);
+			await publishAltSourceInfo(host, result, altCfg, cfg.historyActualStateId, cfg.rawTodayStateId || cfg.historyForecastStateId);
 		} catch (e) {
 			host.log.warn(`PV-Zweitquelle: Auswertung fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`);
 		}

@@ -8,6 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Batterie: Netzladung wurde komplett verworfen, wenn die Rechnung vor dem eigentlichen Ladeblock eine winzige Viertelstunde mit ein paar Wattstunden einplante („Netzladung zu klein für eine Ladesequenz“ → nur Halten). Jetzt zählt der erste ausreichend große Ladeblock (Fall 1.1.2027: mittags 15 ct, abends 30 ct, trotzdem kein Netzladen geplant).
+
 - VIS-Preisgrafik: zeigt jetzt auch die Batterie — Ladestand gemessen (durchgezogen) und geplant (gestrichelt) auf eigener Achse rechts, dazu ein Band für Netzladen (blau) und Halten (grau); im Hinweis beim Antippen/Darüberfahren stehen Ladestand und Modus.
 - VIS-Preisgrafik: „Groß anzeigen“ öffnet sie als großes Fenster, passend für PC, Tablet und Handy (am Handy Vollbild, quer am besten). Am PC öffnet auch ein Klick auf die Grafik. Schließen mit ×, Klick daneben, Esc oder Zurück.
 

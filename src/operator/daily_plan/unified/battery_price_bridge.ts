@@ -493,16 +493,24 @@ function planBridgeCore(input: PriceBridgeInput, allowGrid: boolean, topOff?: Ch
 	const benefitCt = baseCost - bestCost;
 
 	let first = -1, last = -1, gridKwh = 0, gridKwhAll = 0;
-	for (let i = 0; i < nSlots; i++) {
-		const g = flows[i]!.gridPart;
-		if (g >= GRID_SLOT_MIN_KWH) gridKwhAll += g;
+	for (let i = 0; i < nSlots; i++) if (flows[i]!.gridPart >= GRID_SLOT_MIN_KWH) gridKwhAll += flows[i]!.gridPart;
+	if (topOff) {
 		// Volladung: alle Netz-Viertelstunden bis zum Ende des günstigen Fensters gehören zur Ladung
 		// (die Ladekurve verteilt sie evtl. mit Lücken).
-		const inBlock = topOff ? i <= topOff.fullByIndex : first < 0 || i === last + 1;
-		if (g >= GRID_SLOT_MIN_KWH && inBlock) {
-			if (first < 0) first = i;
-			last = i;
-			gridKwh += g;
+		for (let i = 0; i <= Math.min(nSlots - 1, topOff.fullByIndex); i++) {
+			const g = flows[i]!.gridPart;
+			if (g >= GRID_SLOT_MIN_KWH) { if (first < 0) first = i; last = i; gridKwh += g; }
+		}
+	} else {
+		// Erster zusammenhängender Ladeblock, der groß genug ist. Ein winziger Block davor (z. B. 0,06 kWh jetzt,
+		// die eigentliche Ladung erst mittags) ließ früher die ganze Netzladung verwerfen — Fall 1.1.2027:
+		// „Netzladung zu klein für eine Ladesequenz“, dann nur Halten, obwohl mittags 15 ct und abends 30 ct.
+		for (let i = 0; i < nSlots; i++) {
+			if (flows[i]!.gridPart < GRID_SLOT_MIN_KWH) continue;
+			let j = i, sum = 0;
+			while (j < nSlots && flows[j]!.gridPart >= GRID_SLOT_MIN_KWH) { sum += flows[j]!.gridPart; j++; }
+			if (sum >= MIN_GRID_CHARGE_KWH) { first = i; last = j - 1; gridKwh = sum; break; }
+			i = j - 1;
 		}
 	}
 	/** Rechnung entlädt in dieser Viertelstunde (mindestens die Hälfte dessen, was das Haus bräuchte). */

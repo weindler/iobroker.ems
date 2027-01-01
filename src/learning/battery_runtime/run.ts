@@ -1,3 +1,4 @@
+import { warnOnce } from "../../ems_light/log_once";
 import { tickProfileMark } from "../../app/memory_diag";
 import {
 	batteryRuntimeConfigFromAdapter,
@@ -334,17 +335,23 @@ export async function runBatteryRuntimeLearning(host: BatteryRuntimeRunHost): Pr
 			result.nightBridgeMethod !== "pv_house" &&
 			(!sources.pvAcPowerStateId || !sources.consumptionStateId)
 		) {
-			host.log.warn(
+			warnOnce(
+				host.log,
+				"battery_runtime.bridge",
 				`Battery-Runtime-Learning: PV/Hauslast-Nachtbrücke nicht möglich — Mapping fehlt (pv=${sources.pvAcPowerStateId || "—"}; house=${sources.consumptionStateId || "—"}). Fallback=${result.nightBridgeMethod}.`,
 			);
 		} else if (result.nightBridgeMethod !== "pv_house" && (pvPowerPoints.length < 24 || housePowerPoints.length < 24)) {
-			host.log.warn(
+			warnOnce(
+				host.log,
+				"battery_runtime.bridge",
 				`Battery-Runtime-Learning: PV/Hauslast-Historie zu dünn für Nachtbrücke (pv=${pvPowerPoints.length}, house=${housePowerPoints.length}) — Fallback=${result.nightBridgeMethod}. Power-Rollup/History für bat_pv_ac / consumption prüfen.`,
 			);
 		}
 
 		if (result.status === "insufficient_data") {
-			host.log.warn(
+			warnOnce(
+				host.log,
+				"battery_runtime.insufficient",
 				`Battery Runtime Learning: ungenügende Historie (sample_days=${result.sampleDays}, soc_points=${socHist.points.length})`,
 			);
 		}

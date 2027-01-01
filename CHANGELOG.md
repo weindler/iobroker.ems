@@ -8,6 +8,14 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- PV-Vorhersage: Der gelernte Fehler nimmt jetzt bis zu 90 Tage, ältere Tage zählen weniger (Halbwertszeit 30 Tage). Er folgt so der Jahreszeit, aber nicht einzelnen Tagen. Ein Ausreißertag verschiebt kaum etwas.
+- PV-Vorhersage: Solcast und Bright Sky werden ab 7 verglichenen Tagen gemischt, gewichtet nach ihrem Fehler. Das ersetzt das harte Absenken auf die niedrigere Quelle (Fall 1.1.: 6,2 kWh vorhergesagt, 13 kWh gekommen).
+- PV-Vorhersage: Liegt die Messung am Tag klar und dauerhaft über der Vorhersage, darf die Nachkorrektur bis Faktor 2 gehen (bisher 1,25).
+- Preisprognose: Energyforecast und Akkudoktor werden gemischt statt umgeschaltet, gewichtet nach ihrem Fehler über mehrere Wochen (jede Quelle mindestens 20 %). Die Anzeige zeigt die Anteile.
+- Preisprognose: Bundesweite Feiertage zählen für die gelernte Korrektur wie Sonntag.
+- Netzladen: Kein eigener Mini-Ladeblock mehr unter 0,5 kWh, außer zum Volladen über 95 % (Fall 1.1.: zweiter Block 40 → 43 %).
+- Log: Gleiche Warnungen der Lernläufe erscheinen nur noch einmal am Tag. Die Klima-Diagnosezeile steht nur noch im Debug-Log.
+
 - Batterie: Netzladung wurde komplett verworfen, wenn die Rechnung vor dem eigentlichen Ladeblock eine winzige Viertelstunde mit ein paar Wattstunden einplante („Netzladung zu klein für eine Ladesequenz“ → nur Halten). Jetzt zählt der erste ausreichend große Ladeblock (Fall 1.1.2027: mittags 15 ct, abends 30 ct, trotzdem kein Netzladen geplant).
 
 - VIS-Preisgrafik: zeigt jetzt auch die Batterie — Ladestand gemessen (durchgezogen) und geplant (gestrichelt) auf eigener Achse rechts, dazu ein Band für Netzladen (blau) und Halten (grau); im Hinweis beim Antippen/Darüberfahren stehen Ladestand und Modus.

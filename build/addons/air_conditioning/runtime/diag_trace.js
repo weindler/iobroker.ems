@@ -34,5 +34,9 @@ function formatAcCoolingDiagLine(s) {
         ` | ${shortReason(s.reasonDe)}`);
 }
 function logAcCoolingDiag(log, snapshot) {
-    log.info(formatAcCoolingDiagLine(snapshot));
+    // Diagnose-Zeile je Entscheidung: nur im Debug-Log (Aktionen selbst loggt die Engine).
+    if (log.debug)
+        log.debug(formatAcCoolingDiagLine(snapshot));
+    else
+        log.info(formatAcCoolingDiagLine(snapshot));
 }

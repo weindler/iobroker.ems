@@ -16,6 +16,7 @@ const client_1 = require("./client");
 const compare_1 = require("./compare");
 const persist_1 = require("./persist");
 const bias_model_1 = require("./bias_model");
+const blend_1 = require("./blend");
 const parse_1 = require("./parse");
 const run_1 = require("../akkudoktor/run");
 /** Erfolgreicher Abruf: alle 6 h (die Quelle aktualisiert zweimal täglich, Free-Tarif: 50 Abrufe/Tag). */
@@ -50,6 +51,7 @@ let tibberActual = new Map();
 let tibberDirty = false;
 /** Fehler Vorlauf 1 Tag (ct/kWh) aus dem Vergleich — für die automatische Wahl der Prognosequelle. */
 let memoryEfMaeCt = null;
+let memoryEfDays = 0;
 let memorySource = "auto";
 /** Echte Tibber-Preise je Viertelstunde (letzte 36 h) — auch für den Akkudoktor-Aufschlag. */
 function getTibberActualPrices() {
@@ -92,6 +94,9 @@ function getEnergyforecastFrozenForecast() {
 function getEnergyforecastPrice15MinSlots(fromMs) {
     const ef = energyforecastSlotsOnly(fromMs);
     const akk = (0, run_1.getAkkudoktorPrice15MinSlots)(fromMs);
+    const w = currentBlendWeights(ef, akk);
+    if (w)
+        return (0, blend_1.blendPriceSlots)(ef, akk, w);
     if (pickSource(ef, akk) !== "akkudoktor")
         return ef;
     // Veröffentlichte Preise bleiben; Prognose-Stunden kommen von Akkudoktor.
@@ -100,6 +105,16 @@ function getEnergyforecastPrice15MinSlots(fromMs) {
     const lastPublished = published.length ? Math.max(...published.map((s) => s.slotStartMs)) : -Infinity;
     const out = [...published, ...akk.filter((s) => !taken.has(s.slotStartMs) && s.slotStartMs > lastPublished)];
     return out.sort((a, b) => a.slotStartMs - b.slotStartMs);
+}
+/** Mischgewichte, wenn „auto“ eingestellt ist und beide Quellen lange genug verglichen wurden; sonst null. */
+function currentBlendWeights(ef, akk) {
+    let w = null;
+    if (memorySource === "auto" && ef.some((s) => s.origin === "forecast") && akk.length > 0) {
+        const acc = (0, run_1.getAkkudoktorAccuracy)();
+        w = (0, blend_1.blendWeights)({ efMaeCt: memoryEfMaeCt, efDays: memoryEfDays, akkMaeCt: acc?.maeCt ?? null, akkDays: acc?.days ?? 0 });
+    }
+    (0, run_1.setPriceBlendWeights)(w);
+    return w;
 }
 function pickSource(ef, akk) {
     return (0, run_1.chooseForecastSource)({
@@ -111,7 +126,10 @@ function pickSource(ef, akk) {
 }
 /** Welche Prognosequelle die Planung jetzt nimmt (setzt auch die Anzeige „Planung nutzt …“). */
 function resolvePriceForecastSource(fromMs) {
-    return pickSource(energyforecastSlotsOnly(fromMs), (0, run_1.getAkkudoktorPrice15MinSlots)(fromMs));
+    const ef = energyforecastSlotsOnly(fromMs);
+    const akk = (0, run_1.getAkkudoktorPrice15MinSlots)(fromMs);
+    currentBlendWeights(ef, akk);
+    return pickSource(ef, akk);
 }
 /** Nur die Energyforecast-Prognose (korrigiert) je Viertelstunde, ab `fromMs` — für die Vergleichsgrafik. */
 function getEnergyforecastForecastOnly(fromMs) {
@@ -229,7 +247,9 @@ async function runEnergyforecast(host, nowMs = Date.now(), fetchFn) {
         memoryBias = (0, bias_model_1.mergeBiasHistory)(await (0, persist_1.readBiasHistory)(dir), (0, bias_model_1.dayHourBiases)(file.snapshots, file.actual), nowMs);
         await (0, persist_1.writeBiasHistory)(dir, memoryBias);
         const result = (0, compare_1.compareSnapshots)(file.snapshots, file.actual);
-        memoryEfMaeCt = result.perLead.find((l) => l.leadDays === 1)?.maeCt ?? null;
+        const lead1 = result.perLead.find((l) => l.leadDays === 1);
+        memoryEfMaeCt = lead1?.maeCt ?? null;
+        memoryEfDays = lead1?.days ?? 0;
         await setState(host, "compare_json", JSON.stringify({
             updatedIso: new Date(nowMs).toISOString(),
             snapshots: file.snapshots.length,
@@ -251,5 +271,6 @@ function resetEnergyforecastRunState() {
     tibberActual = new Map();
     tibberDirty = false;
     memoryEfMaeCt = null;
+    memoryEfDays = 0;
     memorySource = "auto";
 }

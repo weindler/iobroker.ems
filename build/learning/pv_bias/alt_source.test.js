@@ -140,3 +140,19 @@ const alt_source_2 = require("./alt_source");
         strict_1.default.equal((0, alt_source_2.altTodayForGuard)(null, "2026-11-13"), null);
     });
 });
+(0, node_test_1.describe)("blendSources (statt Bremse nach unten)", () => {
+    (0, node_test_1.it)("gleich gute Quellen: Mittel aus beiden, Zweitquelle um ihren Fehler korrigiert", () => {
+        const r = (0, alt_source_1.blendSources)({ correctedMainKwh: 7.95, altKwh: 6.184, compare: { pairedDays: 20, mainMapePct: 31.7, altMapePct: 31.8, altBiasPct: -22.4 } });
+        strict_1.default.equal(r.active, true);
+        strict_1.default.ok(r.valueKwh > 7.5 && r.valueKwh < 8.2, String(r.valueKwh));
+    });
+    (0, node_test_1.it)("Zweitquelle deutlich genauer: zählt mehr", () => {
+        const r = (0, alt_source_1.blendSources)({ correctedMainKwh: 10, altKwh: 5, compare: { pairedDays: 20, mainMapePct: 60, altMapePct: 15, altBiasPct: 0 } });
+        strict_1.default.ok(r.valueKwh < 6, String(r.valueKwh));
+    });
+    (0, node_test_1.it)("zu wenig Vergleichstage: nur Hauptquelle", () => {
+        const r = (0, alt_source_1.blendSources)({ correctedMainKwh: 8, altKwh: 4, compare: { pairedDays: 3, mainMapePct: 30, altMapePct: 30, altBiasPct: 0 } });
+        strict_1.default.equal(r.valueKwh, 8);
+        strict_1.default.equal(r.active, false);
+    });
+});

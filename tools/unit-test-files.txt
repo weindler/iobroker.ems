@@ -199,6 +199,7 @@ build/backup/admin_manage.test.js
 build/addons/measured_consumers/phase1_fixes.test.js
 build/backup/admin_manage.test.js
 build/ems_light/device_ownership.test.js
+build/ems_light/log_once.test.js
 build/backup/admin_manage.test.js
 build/ems_light/runtime_subscriptions.test.js
 build/backup/admin_manage.test.js
@@ -685,6 +686,7 @@ build/backup/admin_manage.test.js
 build/learning/energyforecast/energyforecast.test.js
 build/backup/admin_manage.test.js
 build/learning/energyforecast/bias_model.test.js
+build/learning/energyforecast/blend.test.js
 build/backup/admin_manage.test.js
 build/operator/supply/grid_read_energyforecast.test.js
 build/backup/admin_manage.test.js

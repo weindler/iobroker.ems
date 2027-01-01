@@ -59,8 +59,9 @@ const math_1 = require("./math");
         strict_1.default.equal(r.bias7dPct !== null && Math.round(r.bias7dPct), -20);
         strict_1.default.equal(r.bias14dPct !== null && Math.round(r.bias14dPct), -10);
         strict_1.default.ok(r.bias90dPct !== null && r.bias90dPct > -5 && r.bias90dPct < -4);
-        strict_1.default.ok(r.modelBiasPct !== null && r.modelBiasPct > -7 && r.modelBiasPct < -6);
-        strict_1.default.ok(r.correctedTomorrowKwh !== null && r.correctedTomorrowKwh > 92 && r.correctedTomorrowKwh < 95);
+        // Ältere Tage mit Halbwertszeit 30 Tage: die schlechte letzte Woche zieht, aber nicht allein.
+        strict_1.default.ok(r.modelBiasPct !== null && r.modelBiasPct > -9 && r.modelBiasPct < -5, String(r.modelBiasPct));
+        strict_1.default.ok(r.correctedTomorrowKwh !== null && r.correctedTomorrowKwh > 90 && r.correctedTomorrowKwh < 95);
     });
     (0, node_test_1.it)("corrected today uses 7d bias, not poisoned intraday today pair", () => {
         const pairs = [
@@ -92,7 +93,8 @@ const math_1 = require("./math");
         const weighted = (0, math_1.energyBiasPct)(pairs);
         strict_1.default.ok(weighted.biasPct !== null && Math.abs(weighted.biasPct - 0.581) < 0.01);
         const r = (0, math_1.computePvBias)(pairs, 33.846, 24.77);
-        strict_1.default.ok(r.modelBiasPct !== null && Math.abs(r.modelBiasPct - 0.581) < 0.01);
+        // Leicht zeitgewichtet (Halbwertszeit 30 Tage): bleibt nahe der Energiesumme, der Ausreißer dominiert nicht.
+        strict_1.default.ok(r.modelBiasPct !== null && Math.abs(r.modelBiasPct - 0.581) < 1.5, String(r.modelBiasPct));
         strict_1.default.ok(r.appliedBiasPct !== null && Math.abs(r.appliedBiasPct) < Math.abs(r.modelBiasPct));
         strict_1.default.ok(r.confidencePct <= 50);
     });
@@ -103,5 +105,24 @@ const math_1 = require("./math");
         strict_1.default.equal(r.modelBiasPct, -50);
         strict_1.default.equal(r.appliedBiasPct, -50);
         strict_1.default.equal(r.correctedTomorrowKwh, 20);
+    });
+});
+(0, node_test_1.describe)("Fall 1.1.2027: Winter-Fehler wirkt stärker als früher, ein Ausreißertag kaum", () => {
+    (0, node_test_1.it)("14 Tage +27 %, 90 Tage +17 %: deutlich mehr als 12 % werden angewendet", () => {
+        const pairs = [];
+        for (let i = 1; i <= 14; i++)
+            pairs.push({ dayOffset: i, actualKwh: 3.81, forecastKwh: 3 });
+        for (let i = 15; i <= 60; i++)
+            pairs.push({ dayOffset: i, actualKwh: 3.3, forecastKwh: 3 });
+        const r = (0, math_1.computePvBias)(pairs, 7.1, null);
+        strict_1.default.ok(r.appliedBiasPct !== null && r.appliedBiasPct > 15, String(r.appliedBiasPct));
+    });
+    (0, node_test_1.it)("ein einzelner Ausreißertag verschiebt das Modell kaum", () => {
+        const base = [];
+        for (let i = 2; i <= 60; i++)
+            base.push({ dayOffset: i, actualKwh: 3, forecastKwh: 3 });
+        const withOutlier = [{ dayOffset: 1, actualKwh: 13, forecastKwh: 6.2 }, ...base];
+        const r = (0, math_1.computePvBias)(withOutlier, 6, null);
+        strict_1.default.ok(r.modelBiasPct !== null && r.modelBiasPct < 15, String(r.modelBiasPct));
     });
 });

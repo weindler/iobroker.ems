@@ -36,6 +36,24 @@ export function energyBiasPct(pairs: PvBiasDayPair[]): { biasPct: number | null;
 		: { biasPct: null, sampleDays: 0 };
 }
 
+/** Halbwertszeit (Tage) für die Gewichtung älterer Tage im Bias-Modell. */
+export const PV_BIAS_HALF_LIFE_DAYS = 30;
+
+/**
+ * Energiegewichteter Fehler über bis zu 90 Tage mit abnehmendem Gewicht für ältere Tage (Halbwertszeit 30 Tage):
+ * folgt der Jahreszeit (Herbst → Winter), ohne einzelnen Tagen hinterherzulaufen.
+ */
+export function decayedEnergyBiasPct(pairs: PvBiasDayPair[], halfLifeDays = PV_BIAS_HALF_LIFE_DAYS): number | null {
+	let a = 0, f = 0;
+	for (const p of pairs) {
+		if (!Number.isFinite(p.actualKwh) || !Number.isFinite(p.forecastKwh) || p.forecastKwh <= 0 || p.dayOffset < 1) continue;
+		const w = Math.pow(0.5, (p.dayOffset - 1) / halfLifeDays);
+		a += w * p.actualKwh;
+		f += w * p.forecastKwh;
+	}
+	return f > 0 ? ((a - f) / f) * 100 : null;
+}
+
 function median(values: number[]): number | null {
 	if (values.length === 0) return null;
 	const sorted = [...values].sort((a, b) => a - b);
@@ -144,11 +162,11 @@ export function computePvBias(
 	const dataFactor = sampleConfidenceFactor(bias90.sampleDays);
 	const conf = Math.round(100 * dataFactor * coverageFactor * stabilityFactor);
 
-	const modelBias =
-		bias14.biasPct !== null && bias90.biasPct !== null
-			? 0.4 * bias14.biasPct + 0.6 * bias90.biasPct
-			: bias14.biasPct ?? bias90.biasPct;
-	const appliedBias = bias90.sampleDays < 7 ? 0 : modelBias === null ? null : modelBias * (conf / 100);
+	// Über bis zu 90 Tage, ältere Tage mit abnehmendem Gewicht (Halbwertszeit 30 Tage): folgt der Jahreszeit
+	// (Solcast im Herbst zu hoch, im Winter zu niedrig), ohne den letzten Tagen hinterherzulaufen.
+	const modelBias = decayedEnergyBiasPct(last90) ?? bias14.biasPct ?? bias90.biasPct;
+	// Abschwächung nach Confidence: Wurzel statt linear — bei 56 % Confidence wirken 75 % statt 56 % des Fehlers.
+	const appliedBias = bias90.sampleDays < 7 ? 0 : modelBias === null ? null : modelBias * Math.sqrt(conf / 100);
 
 	const correctedToday =
 		appliedBias !== null && rawTodayKwh !== null

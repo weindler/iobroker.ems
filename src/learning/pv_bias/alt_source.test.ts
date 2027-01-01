@@ -6,6 +6,7 @@ import {
 	buildSourceCompare,
 	DEFAULT_ALT_TODAY_STATE,
 	modelIsWeak,
+	blendSources,
 } from "./alt_source";
 import { shouldCaptureAlt } from "./alt_source_run";
 import { emptyDailyPersist, upsertDailyRecord } from "./daily_persist";
@@ -149,5 +150,22 @@ describe("pv_bias Zweitquelle — heute nur eingefroren", () => {
 		assert.equal(altTodayForGuard(p, "2026-11-13"), 6.329);
 		assert.equal(altTodayForGuard(p, "2026-11-14"), null);
 		assert.equal(altTodayForGuard(null, "2026-11-13"), null);
+	});
+});
+
+describe("blendSources (statt Bremse nach unten)", () => {
+	it("gleich gute Quellen: Mittel aus beiden, Zweitquelle um ihren Fehler korrigiert", () => {
+		const r = blendSources({ correctedMainKwh: 7.95, altKwh: 6.184, compare: { pairedDays: 20, mainMapePct: 31.7, altMapePct: 31.8, altBiasPct: -22.4 } });
+		assert.equal(r.active, true);
+		assert.ok(r.valueKwh! > 7.5 && r.valueKwh! < 8.2, String(r.valueKwh));
+	});
+	it("Zweitquelle deutlich genauer: zählt mehr", () => {
+		const r = blendSources({ correctedMainKwh: 10, altKwh: 5, compare: { pairedDays: 20, mainMapePct: 60, altMapePct: 15, altBiasPct: 0 } });
+		assert.ok(r.valueKwh! < 6, String(r.valueKwh));
+	});
+	it("zu wenig Vergleichstage: nur Hauptquelle", () => {
+		const r = blendSources({ correctedMainKwh: 8, altKwh: 4, compare: { pairedDays: 3, mainMapePct: 30, altMapePct: 30, altBiasPct: 0 } });
+		assert.equal(r.valueKwh, 8);
+		assert.equal(r.active, false);
 	});
 });

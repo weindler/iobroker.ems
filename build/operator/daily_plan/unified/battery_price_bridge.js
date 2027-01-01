@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FORECAST_DISCOUNT_CT = exports.MARGIN_MIN_CT = exports.PRICE_HOLD_LOOKAHEAD_MS = exports.CHEAP_TOPOFF_FINISH_SOC_PCT = exports.CHEAP_TOPOFF_BALANCE_SLOTS = exports.CHEAP_TOPOFF_WINDOW_CT = exports.START_NOW_SKIP_MS = exports.GRID_SLOT_MIN_KWH = exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
+exports.FORECAST_DISCOUNT_CT = exports.MARGIN_MIN_CT = exports.PRICE_HOLD_LOOKAHEAD_MS = exports.CHEAP_TOPOFF_FINISH_SOC_PCT = exports.CHEAP_TOPOFF_BALANCE_SLOTS = exports.CHEAP_TOPOFF_WINDOW_CT = exports.START_NOW_SKIP_MS = exports.GRID_SLOT_MIN_KWH = exports.MIN_SEPARATE_CHARGE_KWH = exports.MIN_BENEFIT_CT_PER_GRID_KWH = void 0;
 exports.planBatteryPriceBridge = planBatteryPriceBridge;
 exports.cheapTopOffCheck = cheapTopOffCheck;
 exports.priceTopOffUntilIso = priceTopOffUntilIso;
@@ -28,6 +28,14 @@ const MIN_BENEFIT_CT = 3;
 exports.MIN_BENEFIT_CT_PER_GRID_KWH = 2;
 /** Weniger Netzladung lohnt keine Ladesequenz. */
 const MIN_GRID_CHARGE_KWH = 0.2;
+/**
+ * Ein eigener Ladeblock unter 0,5 kWh (≈5 % bei 10 kWh) lohnt das Ein-/Ausschalten nicht — außer er lädt
+ * die Batterie fast voll (oben drosselt die Ladekurve, der Rest ist naturgemäß klein).
+ * Fall 1.1.2027: nach dem Ladeblock 04:00–04:50 (bis 40 %) plante eine Neuplanung 0,39 kWh als zweiten
+ * Mini-Block um 05:45 (40 → 43 %) für ein paar Zehntel-Cent Vorteil.
+ */
+exports.MIN_SEPARATE_CHARGE_KWH = 0.5;
+const SMALL_BLOCK_OK_FROM_SOC_PCT = 95;
 const DEFAULT_EXPORT_CT = 8;
 /**
  * Netzanteil je Viertelstunde, ab dem es eine echte Netzladung ist. Darunter sind es Rundungsreste
@@ -559,7 +567,10 @@ function planBridgeCore(input, allowGrid, topOff) {
             break;
     }
     // Volladung: auch der kleine Rest bis 100 % (Ladekurve oben gedrosselt) zählt, sonst bliebe sie bei 98–99 % stehen.
-    const hasCharge = first >= 0 && gridKwh >= (topOff ? exports.GRID_SLOT_MIN_KWH : MIN_GRID_CHARGE_KWH);
+    const blockEndSoc = first >= 0 ? ((eMin + path[last + 1] * step) / cap) * 100 : 0;
+    const hasCharge = first >= 0 &&
+        gridKwh >= (topOff ? exports.GRID_SLOT_MIN_KWH : MIN_GRID_CHARGE_KWH) &&
+        (topOff || gridKwh >= exports.MIN_SEPARATE_CHARGE_KWH || blockEndSoc >= SMALL_BLOCK_OK_FROM_SOC_PCT);
     const hasHold = slotActions.some((a) => a.action === "hold");
     // Die Rechnung hat mit Netzladung geplant, die wir nicht ausführen → ohne Netz neu rechnen.
     const chargeRejected = gridKwhAll > 0 && (!hasCharge || benefitCt < exports.MIN_BENEFIT_CT_PER_GRID_KWH * gridKwh || benefitCt < MIN_BENEFIT_CT);

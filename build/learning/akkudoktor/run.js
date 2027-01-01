@@ -35,6 +35,8 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AKK_AUTO_MIN_DAYS = exports.AKK_RETRY_MS = exports.AKK_REVIEW_INTERVAL_MS = exports.AKK_FORECAST_INTERVAL_MS = exports.AKK_VAT_FACTOR = void 0;
 exports.priceForecastSourceFromConfig = priceForecastSourceFromConfig;
+exports.setPriceBlendWeights = setPriceBlendWeights;
+exports.getPriceBlendWeights = getPriceBlendWeights;
 exports.runAkkudoktor = runAkkudoktor;
 exports.akkudoktorStatusDe = akkudoktorStatusDe;
 exports.getAkkudoktorFrozenForecast = getAkkudoktorFrozenForecast;
@@ -78,6 +80,14 @@ const EMPTY = {
 let memory = { ...EMPTY };
 /** Welche Quelle die Planung gerade nutzt (für Anzeige/Tests). */
 let activeSource = "energyforecast";
+/** Aktuelle Mischgewichte (null = keine Mischung, eine Quelle allein). */
+let blendWeightsNow = null;
+function setPriceBlendWeights(w) {
+    blendWeightsNow = w;
+}
+function getPriceBlendWeights() {
+    return blendWeightsNow;
+}
 async function readCache(dir) {
     try {
         const raw = JSON.parse(await node_fs_1.promises.readFile(path.join(dir, "cache.json"), "utf8"));
@@ -173,7 +183,9 @@ function akkudoktorStatusDe(nowMs = Date.now()) {
     parts.push(m.offsetCt !== null ? `Tibber-Aufschlag gelernt: ${m.offsetCt.toFixed(2)} ct/kWh.` : "Tibber-Aufschlag noch nicht gelernt.");
     if (m.accuracy && m.accuracy.maeCt !== null)
         parts.push(`Fehler letzte ${m.accuracy.days} Tage: ${m.accuracy.maeCt.toFixed(2)} ct/kWh.`);
-    parts.push(`Planung nutzt: ${activeSource === "akkudoktor" ? "Akkudoktor" : "Energyforecast"}.`);
+    parts.push(blendWeightsNow
+        ? `Planung nutzt: Mischung Energyforecast ${Math.round(blendWeightsNow.ef * 100)} % / Akkudoktor ${Math.round(blendWeightsNow.akk * 100)} % (nach Fehler über mehrere Wochen).`
+        : `Planung nutzt: ${activeSource === "akkudoktor" ? "Akkudoktor" : "Energyforecast"}.`);
     void nowMs;
     return parts.join(" ");
 }
@@ -295,4 +307,5 @@ function setAkkudoktorStateForTests(c) {
 function resetAkkudoktorRunState() {
     memory = { ...EMPTY };
     activeSource = "energyforecast";
+    blendWeightsNow = null;
 }

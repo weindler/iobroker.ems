@@ -63,6 +63,15 @@ const EMPTY: AkkCache = {
 let memory: AkkCache = { ...EMPTY };
 /** Welche Quelle die Planung gerade nutzt (für Anzeige/Tests). */
 let activeSource: "energyforecast" | "akkudoktor" = "energyforecast";
+/** Aktuelle Mischgewichte (null = keine Mischung, eine Quelle allein). */
+let blendWeightsNow: { ef: number; akk: number } | null = null;
+
+export function setPriceBlendWeights(w: { ef: number; akk: number } | null): void {
+	blendWeightsNow = w;
+}
+export function getPriceBlendWeights(): { ef: number; akk: number } | null {
+	return blendWeightsNow;
+}
 
 async function readCache(dir: string): Promise<AkkCache> {
 	try {
@@ -162,7 +171,11 @@ export function akkudoktorStatusDe(nowMs = Date.now()): string {
 	parts.push(m.offsetCt !== null ? `Tibber-Aufschlag gelernt: ${m.offsetCt.toFixed(2)} ct/kWh.` : "Tibber-Aufschlag noch nicht gelernt.");
 	if (m.accuracy && m.accuracy.maeCt !== null)
 		parts.push(`Fehler letzte ${m.accuracy.days} Tage: ${m.accuracy.maeCt.toFixed(2)} ct/kWh.`);
-	parts.push(`Planung nutzt: ${activeSource === "akkudoktor" ? "Akkudoktor" : "Energyforecast"}.`);
+	parts.push(
+		blendWeightsNow
+			? `Planung nutzt: Mischung Energyforecast ${Math.round(blendWeightsNow.ef * 100)} % / Akkudoktor ${Math.round(blendWeightsNow.akk * 100)} % (nach Fehler über mehrere Wochen).`
+			: `Planung nutzt: ${activeSource === "akkudoktor" ? "Akkudoktor" : "Energyforecast"}.`,
+	);
 	void nowMs;
 	return parts.join(" ");
 }
@@ -288,4 +301,5 @@ export function setAkkudoktorStateForTests(c: Partial<AkkCache>): void {
 export function resetAkkudoktorRunState(): void {
 	memory = { ...EMPTY };
 	activeSource = "energyforecast";
+	blendWeightsNow = null;
 }

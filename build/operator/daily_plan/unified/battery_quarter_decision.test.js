@@ -354,3 +354,35 @@ const night = {
         strict_1.default.ok(charge.length >= 2 && charge.every((iso) => iso < "2027-01-01T12:00:00Z"), charge.join(","));
     });
 });
+(0, node_test_1.describe)("Fall 1.1.2027: kein zweiter Mini-Ladeblock", () => {
+    const start = Date.parse("2027-01-01T04:45:00Z");
+    const plan = (eveningKwh) => {
+        const slots = [];
+        for (let i = 0; i < 96; i++) {
+            const t = start + i * 900_000;
+            const h = (new Date(t).getUTCHours() + 1) % 24;
+            let ct = 17.5, house = 0.02;
+            if (i < 4)
+                ct = 15;
+            if (h >= 17 && h < 19) {
+                ct = 34;
+                house = eveningKwh;
+            }
+            slots.push({ startIso: new Date(t).toISOString(), endIso: new Date(t + 900_000).toISOString(), pvKwh: 0, houseKwh: house,
+                committedKwh: 0, importCt: ct, forecast: false, gridAllowed: true });
+        }
+        return (0, battery_price_bridge_1.planBatteryPriceBridge)({
+            nowMs: start + 60_000, socPct: 10, capacityKwh: 9.4, maxChargePowerW: 4200, minSocPct: 10, maxSocPct: 100,
+            nightKwh: 2, pvConfidencePct: 70, chargeEfficiency: 0.93, dischargeEfficiency: 0.93, wearCtPerKwh: 2, exportCtPerKwh: 9.3,
+            mode: "balanced", priceSource: "dynamic_tariff", gentleCharge: true, cheapTopOff: null, slots,
+        });
+    };
+    (0, node_test_1.it)("unter 0,5 kWh wird kein eigener Ladeblock gestartet", () => {
+        const d = plan(0.05);
+        strict_1.default.ok(!(d.slotActions ?? []).some((a) => a.action === "grid_charge"), d.reasonDe);
+    });
+    (0, node_test_1.it)("ab 0,5 kWh wird geladen", () => {
+        const d = plan(0.08);
+        strict_1.default.ok(d.usable && d.gridEnergyKwh >= 0.5, d.reasonDe);
+    });
+});

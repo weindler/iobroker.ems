@@ -16,6 +16,11 @@ export const INTRADAY_FULL_WEIGHT_KWH = 2.5;
 /** Begrenzung des Faktors: nach unten stark, nach oben vorsichtig. */
 export const INTRADAY_MIN_FACTOR = 0.25;
 export const INTRADAY_MAX_FACTOR = 1.25;
+/**
+ * Obergrenze, wenn Tagessumme UND letzte Stunde klar über der Prognose liegen und die Evidenz voll ist
+ * (Fall 1.1.2027: 9,85 kWh gegen erwartet 3,53 kWh, letzte Stunde 2,75 gegen 1,19 — trotzdem nur × 1,25).
+ */
+export const INTRADAY_MAX_FACTOR_CONFIRMED = 2;
 
 /** Toleranz: Abweichungen darunter lösen keine Korrektur aus. */
 export const INTRADAY_DEAD_BAND = 0.08;
@@ -91,17 +96,21 @@ export function computeIntradayFactor(
 	}
 	let ratio = actualTodayKwh / expected;
 	let recentNote = "";
+	let recentRatioSeen: number | null = null;
 	if (recent && recent.windowMs > 0) {
 		const expectedRecent = expected - expectedEnergySoFarKwh(todaySlots, nowMs - recent.windowMs);
 		if (expectedRecent >= INTRADAY_RECENT_MIN_EXPECTED_KWH) {
 			const recentRatio = recent.deltaKwh / expectedRecent;
+			recentRatioSeen = recentRatio;
 			ratio = (1 - INTRADAY_RECENT_WEIGHT) * ratio + INTRADAY_RECENT_WEIGHT * recentRatio;
 			recentNote = ` Letzte Stunde ${recent.deltaKwh.toFixed(2).replace(".", ",")} kWh gegen erwartet ${expectedRecent.toFixed(2).replace(".", ",")} kWh.`;
 		}
 	}
 	const weight = Math.min(1, expected / INTRADAY_FULL_WEIGHT_KWH);
 	const raw = 1 + weight * (ratio - 1);
-	const factor = Math.max(INTRADAY_MIN_FACTOR, Math.min(INTRADAY_MAX_FACTOR, raw));
+	const confirmedHigh = weight >= 1 && recentRatioSeen !== null && recentRatioSeen >= INTRADAY_MAX_FACTOR && actualTodayKwh / expected >= INTRADAY_MAX_FACTOR;
+	const maxFactor = confirmedHigh ? INTRADAY_MAX_FACTOR_CONFIRMED : INTRADAY_MAX_FACTOR;
+	const factor = Math.max(INTRADAY_MIN_FACTOR, Math.min(maxFactor, raw));
 	const rounded = Math.round(factor * 1000) / 1000;
 	const active = Math.abs(rounded - 1) >= INTRADAY_DEAD_BAND;
 	return {

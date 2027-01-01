@@ -169,3 +169,41 @@ export function buildSourceCompare(persist: PvBiasDailyPersist | null, maxDays =
 		altBiasPct: a.bias,
 	};
 }
+
+/** Mindestzahl gemeinsamer Tage, ab der beide Quellen nach ihrem Fehler gemischt werden. */
+export const BLEND_MIN_PAIRED_DAYS = 7;
+
+export type BlendInput = {
+	correctedMainKwh: number | null;
+	altKwh: number | null;
+	compare: Pick<SourceCompareSummary, "pairedDays" | "mainMapePct" | "altMapePct" | "altBiasPct">;
+};
+
+export type BlendResult = { valueKwh: number | null; active: boolean; weightAlt: number; reasonDe: string };
+
+/**
+ * Hauptquelle (bias-korrigiert) und Zweitquelle (um ihren eigenen gemessenen Fehler korrigiert) nach dem
+ * mittleren Fehler der letzten Wochen mischen: Die Quelle, die zuletzt genauer war, zählt mehr.
+ * Ersetzt die frühere „Bremse“, die bei schwachem Modell immer den niedrigeren Wert nahm — bei dir lagen
+ * beide Quellen meist zu niedrig, die Bremse drückte die Planung zusätzlich nach unten (1.1.2027: 7,9 → 6,2, Ist 13).
+ */
+export function blendSources(input: BlendInput): BlendResult {
+	const { correctedMainKwh: main, altKwh: alt, compare: c } = input;
+	if (!validPos(main)) return { valueKwh: main, active: false, weightAlt: 0, reasonDe: "Keine Hauptprognose." };
+	if (!validPos(alt) || c.pairedDays < BLEND_MIN_PAIRED_DAYS || c.mainMapePct === null || c.altMapePct === null) {
+		return { valueKwh: main, active: false, weightAlt: 0, reasonDe: `Zu wenig Vergleichstage (${c.pairedDays}) — nur Hauptquelle.` };
+	}
+	const bias = Math.max(-60, Math.min(150, c.altBiasPct ?? 0));
+	const altCorr = alt / (1 + bias / 100);
+	const em = Math.max(5, c.mainMapePct);
+	const ea = Math.max(5, c.altMapePct);
+	// Gewicht ~ 1/Fehler²: deutlich genauere Quelle dominiert, gleich gute werden halbiert.
+	const wA = (1 / (ea * ea)) / (1 / (em * em) + 1 / (ea * ea));
+	const v = Math.round(((1 - wA) * main + wA * altCorr) * 1000) / 1000;
+	return {
+		valueKwh: v,
+		active: true,
+		weightAlt: Math.round(wA * 100) / 100,
+		reasonDe: `Gemischt nach Fehler der letzten ${c.pairedDays} Tage (Haupt ${em} %, Zweit ${ea} %): ${main.toFixed(2)} und ${altCorr.toFixed(2)} kWh → ${v.toFixed(2)} kWh.`,
+	};
+}

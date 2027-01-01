@@ -6,6 +6,7 @@
  */
 import { localDay } from "./parse";
 import { MIN_SLOTS_PER_DAY, type EfSnapshot } from "./compare";
+import { isGermanNationalHoliday } from "./blend";
 
 export type DayType = "werktag" | "samstag" | "sonntag";
 
@@ -26,7 +27,9 @@ export const BIAS_SHRINK_DAYS = 3;
 export const BIAS_MAX_CT = 12;
 export const BIAS_HISTORY_DAYS = 150;
 
+/** Bundesweite Feiertage zählen wie Sonntag (wenig Industrie-Verbrauch → ähnlicher Preisverlauf). */
 export function dayTypeOf(date: string): DayType {
+	if (isGermanNationalHoliday(date)) return "sonntag";
 	const [y, m, d] = date.split("-").map(Number);
 	const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 	return wd === 0 ? "sonntag" : wd === 6 ? "samstag" : "werktag";

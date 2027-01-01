@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.runHouseLoadLearning = runHouseLoadLearning;
+const log_once_1 = require("../../ems_light/log_once");
 const config_1 = require("./config");
 const constants_1 = require("./constants");
 const history_1 = require("./history");
@@ -154,13 +155,13 @@ async function runHouseLoadLearning(host) {
         await writeResult(host, result, stats.historySource);
         host.log.debug?.(`House-Load-Learning: status=${result.status} health=${result.healthStatus} samples=${result.sampleCount} days=${result.sampleDays} source=${(0, config_1.sourceLabelFromStateId)(resolved.stateId)} (history=${stats.historySource}, ${stats.rowsTotal} rows → ${stats.hourlySamples} h, span=${stats.tsSpanHours ?? "?"}h)`);
         if (stats.rowsTotal > 50 && stats.hourlySamples < 10) {
-            host.log.warn(`House Load Learning: ${stats.rowsTotal} History-Zeilen aber nur ${stats.hourlySamples} Stunden-Samples (invalid=${stats.skippedInvalid}, negative=${stats.skippedNegative}, span=${stats.tsSpanHours ?? "?"}h) — Timestamps/Einheit prüfen`);
+            (0, log_once_1.warnOnce)(host.log, "house_load.rows", `House Load Learning: ${stats.rowsTotal} History-Zeilen aber nur ${stats.hourlySamples} Stunden-Samples (invalid=${stats.skippedInvalid}, negative=${stats.skippedNegative}, span=${stats.tsSpanHours ?? "?"}h) — Timestamps/Einheit prüfen`);
         }
         if (sampleDaysMinHours < sampleDays && result.status === "insufficient_data") {
             host.log.debug?.(`House Load Learning: ${sampleDays} Kalendertage mit Daten, ${sampleDaysMinHours} mit ≥${constants_1.MIN_DAY_HOURS}h/Tag`);
         }
         if (result.status === "insufficient_data") {
-            host.log.warn(`House Load Learning: ungenügende Historie (sample_days=${result.sampleDays}, samples=${result.sampleCount})`);
+            (0, log_once_1.warnOnce)(host.log, "house_load.insufficient", `House Load Learning: ungenügende Historie (sample_days=${result.sampleDays}, samples=${result.sampleCount})`);
         }
     }
     catch (e) {

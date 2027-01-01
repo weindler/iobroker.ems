@@ -1,3 +1,4 @@
+import { warnOnce } from "../../ems_light/log_once";
 import { sourceLabelFromStateId, houseLoadConfigFromAdapter } from "./config";
 import { MIN_DAY_HOURS, MS_PER_HOUR } from "./constants";
 import { distinctSampleDays, distinctSampleDaysWithMinHours, fetchHouseLoadSamples, type HouseLoadHistoryStats } from "./history";
@@ -194,7 +195,9 @@ export async function runHouseLoadLearning(host: HouseLoadRunHost): Promise<void
 		);
 
 		if (stats.rowsTotal > 50 && stats.hourlySamples < 10) {
-			host.log.warn(
+			warnOnce(
+				host.log,
+				"house_load.rows",
 				`House Load Learning: ${stats.rowsTotal} History-Zeilen aber nur ${stats.hourlySamples} Stunden-Samples (invalid=${stats.skippedInvalid}, negative=${stats.skippedNegative}, span=${stats.tsSpanHours ?? "?"}h) — Timestamps/Einheit prüfen`,
 			);
 		}
@@ -206,7 +209,9 @@ export async function runHouseLoadLearning(host: HouseLoadRunHost): Promise<void
 		}
 
 		if (result.status === "insufficient_data") {
-			host.log.warn(
+			warnOnce(
+				host.log,
+				"house_load.insufficient",
 				`House Load Learning: ungenügende Historie (sample_days=${result.sampleDays}, samples=${result.sampleCount})`,
 			);
 		}

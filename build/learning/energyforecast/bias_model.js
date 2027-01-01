@@ -15,6 +15,7 @@ exports.estimateBiasCt = estimateBiasCt;
  */
 const parse_1 = require("./parse");
 const compare_1 = require("./compare");
+const blend_1 = require("./blend");
 /** Mindestens so viele verglichene Tage (je Vorlauf-Gruppe), bevor überhaupt korrigiert wird. */
 exports.BIAS_MIN_DAYS = 4;
 /** Gewicht des Gesamtmittels gegenüber dem Tagestyp (in "Tagen"): wenige Tage → Gesamtmittel zählt stärker. */
@@ -22,7 +23,10 @@ exports.BIAS_SHRINK_DAYS = 3;
 /** Größter Abzug/Zuschlag in ct/kWh. */
 exports.BIAS_MAX_CT = 12;
 exports.BIAS_HISTORY_DAYS = 150;
+/** Bundesweite Feiertage zählen wie Sonntag (wenig Industrie-Verbrauch → ähnlicher Preisverlauf). */
 function dayTypeOf(date) {
+    if ((0, blend_1.isGermanNationalHoliday)(date))
+        return "sonntag";
     const [y, m, d] = date.split("-").map(Number);
     const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
     return wd === 0 ? "sonntag" : wd === 6 ? "samstag" : "werktag";

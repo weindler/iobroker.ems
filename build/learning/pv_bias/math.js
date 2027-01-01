@@ -1,8 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.PV_BIAS_HALF_LIFE_DAYS = void 0;
 exports.dayBiasPct = dayBiasPct;
 exports.meanBiasPct = meanBiasPct;
 exports.energyBiasPct = energyBiasPct;
+exports.decayedEnergyBiasPct = decayedEnergyBiasPct;
 exports.medianAbsoluteDeviationPct = medianAbsoluteDeviationPct;
 exports.sampleConfidenceFactor = sampleConfidenceFactor;
 exports.stdDevPct = stdDevPct;
@@ -40,6 +42,23 @@ function energyBiasPct(pairs) {
     return forecast > 0
         ? { biasPct: ((actual - forecast) / forecast) * 100, sampleDays: valid.length }
         : { biasPct: null, sampleDays: 0 };
+}
+/** Halbwertszeit (Tage) für die Gewichtung älterer Tage im Bias-Modell. */
+exports.PV_BIAS_HALF_LIFE_DAYS = 30;
+/**
+ * Energiegewichteter Fehler über bis zu 90 Tage mit abnehmendem Gewicht für ältere Tage (Halbwertszeit 30 Tage):
+ * folgt der Jahreszeit (Herbst → Winter), ohne einzelnen Tagen hinterherzulaufen.
+ */
+function decayedEnergyBiasPct(pairs, halfLifeDays = exports.PV_BIAS_HALF_LIFE_DAYS) {
+    let a = 0, f = 0;
+    for (const p of pairs) {
+        if (!Number.isFinite(p.actualKwh) || !Number.isFinite(p.forecastKwh) || p.forecastKwh <= 0 || p.dayOffset < 1)
+            continue;
+        const w = Math.pow(0.5, (p.dayOffset - 1) / halfLifeDays);
+        a += w * p.actualKwh;
+        f += w * p.forecastKwh;
+    }
+    return f > 0 ? ((a - f) / f) * 100 : null;
 }
 function median(values) {
     if (values.length === 0)
@@ -143,10 +162,11 @@ function computePvBias(pairs, rawTodayKwh, rawTomorrowKwh) {
     const stabilityFactor = mad === null ? 0 : Math.max(0, Math.min(1, 1 - mad / 100));
     const dataFactor = sampleConfidenceFactor(bias90.sampleDays);
     const conf = Math.round(100 * dataFactor * coverageFactor * stabilityFactor);
-    const modelBias = bias14.biasPct !== null && bias90.biasPct !== null
-        ? 0.4 * bias14.biasPct + 0.6 * bias90.biasPct
-        : bias14.biasPct ?? bias90.biasPct;
-    const appliedBias = bias90.sampleDays < 7 ? 0 : modelBias === null ? null : modelBias * (conf / 100);
+    // Über bis zu 90 Tage, ältere Tage mit abnehmendem Gewicht (Halbwertszeit 30 Tage): folgt der Jahreszeit
+    // (Solcast im Herbst zu hoch, im Winter zu niedrig), ohne den letzten Tagen hinterherzulaufen.
+    const modelBias = decayedEnergyBiasPct(last90) ?? bias14.biasPct ?? bias90.biasPct;
+    // Abschwächung nach Confidence: Wurzel statt linear — bei 56 % Confidence wirken 75 % statt 56 % des Fehlers.
+    const appliedBias = bias90.sampleDays < 7 ? 0 : modelBias === null ? null : modelBias * Math.sqrt(conf / 100);
     const correctedToday = appliedBias !== null && rawTodayKwh !== null
         ? correctForecastKwh(rawTodayKwh, appliedBias)
         : null;

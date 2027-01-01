@@ -9,6 +9,7 @@ exports.stopPvBiasLearning = stopPvBiasLearning;
 exports.__resetLearningRuntimeForTest = __resetLearningRuntimeForTest;
 exports.__hasPvBiasLearningTimerForTest = __hasPvBiasLearningTimerForTest;
 exports.__isLearningTickInFlightForTest = __isLearningTickInFlightForTest;
+const log_once_1 = require("../../ems_light/log_once");
 const ensure_states_1 = require("./ensure_states");
 const memory_diag_1 = require("../../app/memory_diag");
 const run_1 = require("./run");
@@ -189,7 +190,7 @@ async function runLearningTick(host, trigger = "interval") {
             await (0, run_2.runEnergyforecast)(host);
         }
         catch (e) {
-            host.log.warn(`Energyforecast: ${e instanceof Error ? e.message : String(e)}`);
+            (0, log_once_1.warnOnce)(host.log, "energyforecast.fetch", `Energyforecast: ${e instanceof Error ? e.message : String(e)}`);
         }
         try {
             await (0, run_3.runAkkudoktor)(host, (0, run_2.getTibberActualPrices)());
@@ -200,7 +201,7 @@ async function runLearningTick(host, trigger = "interval") {
             }
         }
         catch (e) {
-            host.log.warn(`Akkudoktor-Preisprognose: ${e instanceof Error ? e.message : String(e)}`);
+            (0, log_once_1.warnOnce)(host.log, "akkudoktor.fetch", `Akkudoktor-Preisprognose: ${e instanceof Error ? e.message : String(e)}`);
         }
         // Rollup-Backfill vor House-Load/Battery — sonst fällt der erste Lauf auf history.0 zurück.
         mark("energyforecast");

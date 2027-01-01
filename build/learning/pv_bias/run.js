@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.runPvBiasLearning = runPvBiasLearning;
+const log_once_1 = require("../../ems_light/log_once");
 const state_util_1 = require("../../ems_light/state_util");
 const config_1 = require("./config");
 const freeze_1 = require("./freeze");
@@ -67,6 +68,16 @@ async function publishAltSourceInfo(host, result, altCfg, actualStateId) {
     let guardStatus = "none";
     if (!altCfg.guardEnabled) {
         guardStatus = "none: Guard in Admin deaktiviert";
+    }
+    else if (cmp.pairedDays >= alt_source_1.BLEND_MIN_PAIRED_DAYS) {
+        // Genug Vergleichstage: beide Quellen nach ihrem gemessenen Fehler mischen (statt Bremse nach unten).
+        const bt = (0, alt_source_1.blendSources)({ correctedMainKwh: result.correctedTodayKwh, altKwh: (0, alt_source_1.altTodayForGuard)(persist, (0, dates_1.localDateKey)(new Date())), compare: cmp });
+        const bm = (0, alt_source_1.blendSources)({ correctedMainKwh: result.correctedTomorrowKwh, altKwh: alt.tomorrow, compare: cmp });
+        if (bt.active)
+            await setNumIfValid(host, "learning.pv_bias.corrected_today_kwh", bt.valueKwh);
+        if (bm.active)
+            await setNumIfValid(host, "learning.pv_bias.corrected_tomorrow_kwh", bm.valueKwh);
+        guardStatus = bt.active || bm.active ? `blend: heute ${bt.reasonDe} Morgen: ${bm.reasonDe}` : `none: ${bt.reasonDe}`;
     }
     else {
         const guard = (0, alt_source_1.applyAltSourceGuard)({
@@ -159,12 +170,12 @@ async function runPvBiasLearning(host) {
             const thinSide = dayPairs.forecastDays < dayPairs.actualDays
                 ? `Forecast-History dünn (${forecastHistoryStateId} → ${dayPairs.forecastDays}d) — history.0 auf diesem State aktivieren`
                 : `Ist-History dünn (${cfg.historyActualStateId} → ${dayPairs.actualDays}d) — history.0 prüfen`;
-            host.log.warn(`PV-Bias: nur ${pairs.length} Paar(e) — ${thinSide}.`);
+            (0, log_once_1.warnOnce)(host.log, "pv_bias.thin", `PV-Bias: nur ${pairs.length} Paar(e) — ${thinSide}.`);
         }
         if (pairs.length === 0) {
             const liveActual = await (0, history_1.readStateNum)(host, cfg.historyActualStateId);
             const todayForecast = await (0, history_1.readStateNum)(host, forecastHistoryStateId);
-            host.log.warn(`PV-Bias: no pairs — today live actual=${liveActual ?? "—"} forecast=${todayForecast ?? "—"} (Historie am Alias + Provider-Forecast empfohlen)`);
+            (0, log_once_1.warnOnce)(host.log, "pv_bias.nopairs", `PV-Bias: no pairs — today live actual=${liveActual ?? "—"} forecast=${todayForecast ?? "—"} (Historie am Alias + Provider-Forecast empfohlen)`);
         }
         const forecastForCorrection = cfg.freezeEnabled
             ? { today: frozen.today, tomorrow: frozen.tomorrow }

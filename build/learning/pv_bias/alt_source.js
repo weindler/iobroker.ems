@@ -9,12 +9,13 @@
  *    Bias-Modell schwach belegt, rechnet die Planung mit dem niedrigeren Wert (Reserve-sicher).
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ALT_COMPARE_MAX_DAYS = exports.ALT_GUARD_WEAK_SAMPLE_DAYS_14D = exports.ALT_GUARD_WEAK_CONFIDENCE_PCT = exports.ALT_GUARD_MIN_FACTOR = exports.ALT_GUARD_RATIO = exports.DEFAULT_ALT_TOMORROW_STATE = exports.DEFAULT_ALT_TODAY_STATE = void 0;
+exports.BLEND_MIN_PAIRED_DAYS = exports.ALT_COMPARE_MAX_DAYS = exports.ALT_GUARD_WEAK_SAMPLE_DAYS_14D = exports.ALT_GUARD_WEAK_CONFIDENCE_PCT = exports.ALT_GUARD_MIN_FACTOR = exports.ALT_GUARD_RATIO = exports.DEFAULT_ALT_TOMORROW_STATE = exports.DEFAULT_ALT_TODAY_STATE = void 0;
 exports.altSourceConfigFromAdapter = altSourceConfigFromAdapter;
 exports.altTodayForGuard = altTodayForGuard;
 exports.modelIsWeak = modelIsWeak;
 exports.applyAltSourceGuard = applyAltSourceGuard;
 exports.buildSourceCompare = buildSourceCompare;
+exports.blendSources = blendSources;
 exports.DEFAULT_ALT_TODAY_STATE = "brightsky.0.daily.00.solar_estimate";
 exports.DEFAULT_ALT_TOMORROW_STATE = "brightsky.0.daily.01.solar_estimate";
 /** Guard greift ab diesem Verhältnis korrigierter Hauptforecast / Alt-Quelle. */
@@ -129,5 +130,34 @@ function buildSourceCompare(persist, maxDays = exports.ALT_COMPARE_MAX_DAYS) {
         altMapePct: a.mape,
         mainBiasPct: m.bias,
         altBiasPct: a.bias,
+    };
+}
+/** Mindestzahl gemeinsamer Tage, ab der beide Quellen nach ihrem Fehler gemischt werden. */
+exports.BLEND_MIN_PAIRED_DAYS = 7;
+/**
+ * Hauptquelle (bias-korrigiert) und Zweitquelle (um ihren eigenen gemessenen Fehler korrigiert) nach dem
+ * mittleren Fehler der letzten Wochen mischen: Die Quelle, die zuletzt genauer war, zählt mehr.
+ * Ersetzt die frühere „Bremse“, die bei schwachem Modell immer den niedrigeren Wert nahm — bei dir lagen
+ * beide Quellen meist zu niedrig, die Bremse drückte die Planung zusätzlich nach unten (1.1.2027: 7,9 → 6,2, Ist 13).
+ */
+function blendSources(input) {
+    const { correctedMainKwh: main, altKwh: alt, compare: c } = input;
+    if (!validPos(main))
+        return { valueKwh: main, active: false, weightAlt: 0, reasonDe: "Keine Hauptprognose." };
+    if (!validPos(alt) || c.pairedDays < exports.BLEND_MIN_PAIRED_DAYS || c.mainMapePct === null || c.altMapePct === null) {
+        return { valueKwh: main, active: false, weightAlt: 0, reasonDe: `Zu wenig Vergleichstage (${c.pairedDays}) — nur Hauptquelle.` };
+    }
+    const bias = Math.max(-60, Math.min(150, c.altBiasPct ?? 0));
+    const altCorr = alt / (1 + bias / 100);
+    const em = Math.max(5, c.mainMapePct);
+    const ea = Math.max(5, c.altMapePct);
+    // Gewicht ~ 1/Fehler²: deutlich genauere Quelle dominiert, gleich gute werden halbiert.
+    const wA = (1 / (ea * ea)) / (1 / (em * em) + 1 / (ea * ea));
+    const v = Math.round(((1 - wA) * main + wA * altCorr) * 1000) / 1000;
+    return {
+        valueKwh: v,
+        active: true,
+        weightAlt: Math.round(wA * 100) / 100,
+        reasonDe: `Gemischt nach Fehler der letzten ${c.pairedDays} Tage (Haupt ${em} %, Zweit ${ea} %): ${main.toFixed(2)} und ${altCorr.toFixed(2)} kWh → ${v.toFixed(2)} kWh.`,
     };
 }

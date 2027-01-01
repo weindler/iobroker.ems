@@ -70,8 +70,9 @@ describe("pv_bias math", () => {
 		assert.equal(r.bias7dPct !== null && Math.round(r.bias7dPct), -20);
 		assert.equal(r.bias14dPct !== null && Math.round(r.bias14dPct), -10);
 		assert.ok(r.bias90dPct !== null && r.bias90dPct > -5 && r.bias90dPct < -4);
-		assert.ok(r.modelBiasPct !== null && r.modelBiasPct > -7 && r.modelBiasPct < -6);
-		assert.ok(r.correctedTomorrowKwh !== null && r.correctedTomorrowKwh > 92 && r.correctedTomorrowKwh < 95);
+		// Ältere Tage mit Halbwertszeit 30 Tage: die schlechte letzte Woche zieht, aber nicht allein.
+		assert.ok(r.modelBiasPct !== null && r.modelBiasPct > -9 && r.modelBiasPct < -5, String(r.modelBiasPct));
+		assert.ok(r.correctedTomorrowKwh !== null && r.correctedTomorrowKwh > 90 && r.correctedTomorrowKwh < 95);
 	});
 
 	it("corrected today uses 7d bias, not poisoned intraday today pair", () => {
@@ -107,7 +108,8 @@ describe("pv_bias math", () => {
 		const weighted = energyBiasPct(pairs);
 		assert.ok(weighted.biasPct !== null && Math.abs(weighted.biasPct - 0.581) < 0.01);
 		const r = computePvBias(pairs, 33.846, 24.77);
-		assert.ok(r.modelBiasPct !== null && Math.abs(r.modelBiasPct - 0.581) < 0.01);
+		// Leicht zeitgewichtet (Halbwertszeit 30 Tage): bleibt nahe der Energiesumme, der Ausreißer dominiert nicht.
+		assert.ok(r.modelBiasPct !== null && Math.abs(r.modelBiasPct - 0.581) < 1.5, String(r.modelBiasPct));
 		assert.ok(r.appliedBiasPct !== null && Math.abs(r.appliedBiasPct) < Math.abs(r.modelBiasPct));
 		assert.ok(r.confidencePct <= 50);
 	});
@@ -119,5 +121,22 @@ describe("pv_bias math", () => {
 		assert.equal(r.modelBiasPct, -50);
 		assert.equal(r.appliedBiasPct, -50);
 		assert.equal(r.correctedTomorrowKwh, 20);
+	});
+});
+
+describe("Fall 1.1.2027: Winter-Fehler wirkt stärker als früher, ein Ausreißertag kaum", () => {
+	it("14 Tage +27 %, 90 Tage +17 %: deutlich mehr als 12 % werden angewendet", () => {
+		const pairs: PvBiasDayPair[] = [];
+		for (let i = 1; i <= 14; i++) pairs.push({ dayOffset: i, actualKwh: 3.81, forecastKwh: 3 });
+		for (let i = 15; i <= 60; i++) pairs.push({ dayOffset: i, actualKwh: 3.3, forecastKwh: 3 });
+		const r = computePvBias(pairs, 7.1, null);
+		assert.ok(r.appliedBiasPct !== null && r.appliedBiasPct > 15, String(r.appliedBiasPct));
+	});
+	it("ein einzelner Ausreißertag verschiebt das Modell kaum", () => {
+		const base: PvBiasDayPair[] = [];
+		for (let i = 2; i <= 60; i++) base.push({ dayOffset: i, actualKwh: 3, forecastKwh: 3 });
+		const withOutlier = [{ dayOffset: 1, actualKwh: 13, forecastKwh: 6.2 }, ...base];
+		const r = computePvBias(withOutlier, 6, null);
+		assert.ok(r.modelBiasPct !== null && r.modelBiasPct < 15, String(r.modelBiasPct));
 	});
 });

@@ -60,8 +60,10 @@ export function formatAcCoolingDiagLine(s: AcCoolingDiagSnapshot): string {
 }
 
 export function logAcCoolingDiag(
-	log: { info: (m: string) => void },
+	log: { info: (m: string) => void; debug?: (m: string) => void },
 	snapshot: AcCoolingDiagSnapshot,
 ): void {
-	log.info(formatAcCoolingDiagLine(snapshot));
+	// Diagnose-Zeile je Entscheidung: nur im Debug-Log (Aktionen selbst loggt die Engine).
+	if (log.debug) log.debug(formatAcCoolingDiagLine(snapshot));
+	else log.info(formatAcCoolingDiagLine(snapshot));
 }

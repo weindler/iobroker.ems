@@ -68,3 +68,27 @@ function slots() {
         strict_1.default.equal((0, pv_intraday_1.recentActualFromHistory)(h, now, 1), null);
     });
 });
+(0, node_test_1.describe)("Fall 1.1.2027: klar sonniger als vorhergesagt", () => {
+    (0, node_test_1.it)("Tagessumme und letzte Stunde weit über der Prognose: Faktor bis 2 erlaubt", () => {
+        const day = "2027-01-01";
+        const slots = Array.from({ length: 24 }, (_, h) => ({
+            startIso: `${day}T${String(h).padStart(2, "0")}:00:00.000Z`,
+            endIso: `${day}T${String(h).padStart(2, "0")}:59:59.999Z`,
+            pvPowerW: h >= 8 && h < 15 ? 900 : 0,
+        }));
+        const now = Date.parse(`${day}T11:40:00Z`);
+        const r = (0, pv_intraday_1.computeIntradayFactor)(slots, 9.85, now, { deltaKwh: 2.75, windowMs: 3_600_000 });
+        strict_1.default.ok(r.factor > 1.25 && r.factor <= 2, String(r.factor));
+    });
+    (0, node_test_1.it)("nur Tagessumme hoch, letzte Stunde normal: weiter höchstens 1,25", () => {
+        const day = "2027-01-01";
+        const slots = Array.from({ length: 24 }, (_, h) => ({
+            startIso: `${day}T${String(h).padStart(2, "0")}:00:00.000Z`,
+            endIso: `${day}T${String(h).padStart(2, "0")}:59:59.999Z`,
+            pvPowerW: h >= 8 && h < 15 ? 900 : 0,
+        }));
+        const now = Date.parse(`${day}T11:40:00Z`);
+        const r = (0, pv_intraday_1.computeIntradayFactor)(slots, 9.85, now, { deltaKwh: 0.9, windowMs: 3_600_000 });
+        strict_1.default.ok(r.factor <= 1.25, String(r.factor));
+    });
+});

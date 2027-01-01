@@ -8,7 +8,7 @@
  * Tag nicht. Reine Funktion, keine I/O.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.INTRADAY_RECENT_WEIGHT = exports.INTRADAY_RECENT_MIN_EXPECTED_KWH = exports.INTRADAY_RECENT_WINDOW_MS = exports.INTRADAY_DEAD_BAND = exports.INTRADAY_MAX_FACTOR = exports.INTRADAY_MIN_FACTOR = exports.INTRADAY_FULL_WEIGHT_KWH = exports.INTRADAY_MIN_EXPECTED_KWH = void 0;
+exports.INTRADAY_RECENT_WEIGHT = exports.INTRADAY_RECENT_MIN_EXPECTED_KWH = exports.INTRADAY_RECENT_WINDOW_MS = exports.INTRADAY_DEAD_BAND = exports.INTRADAY_MAX_FACTOR_CONFIRMED = exports.INTRADAY_MAX_FACTOR = exports.INTRADAY_MIN_FACTOR = exports.INTRADAY_FULL_WEIGHT_KWH = exports.INTRADAY_MIN_EXPECTED_KWH = void 0;
 exports.recentActualFromHistory = recentActualFromHistory;
 exports.expectedEnergySoFarKwh = expectedEnergySoFarKwh;
 exports.computeIntradayFactor = computeIntradayFactor;
@@ -20,6 +20,11 @@ exports.INTRADAY_FULL_WEIGHT_KWH = 2.5;
 /** Begrenzung des Faktors: nach unten stark, nach oben vorsichtig. */
 exports.INTRADAY_MIN_FACTOR = 0.25;
 exports.INTRADAY_MAX_FACTOR = 1.25;
+/**
+ * Obergrenze, wenn Tagessumme UND letzte Stunde klar über der Prognose liegen und die Evidenz voll ist
+ * (Fall 1.1.2027: 9,85 kWh gegen erwartet 3,53 kWh, letzte Stunde 2,75 gegen 1,19 — trotzdem nur × 1,25).
+ */
+exports.INTRADAY_MAX_FACTOR_CONFIRMED = 2;
 /** Toleranz: Abweichungen darunter lösen keine Korrektur aus. */
 exports.INTRADAY_DEAD_BAND = 0.08;
 /** Letzte Stunde als zweites Signal: Fenster und Mindest-Erwartung darin. */
@@ -75,17 +80,21 @@ function computeIntradayFactor(todaySlots, actualTodayKwh, nowMs, recent = null)
     }
     let ratio = actualTodayKwh / expected;
     let recentNote = "";
+    let recentRatioSeen = null;
     if (recent && recent.windowMs > 0) {
         const expectedRecent = expected - expectedEnergySoFarKwh(todaySlots, nowMs - recent.windowMs);
         if (expectedRecent >= exports.INTRADAY_RECENT_MIN_EXPECTED_KWH) {
             const recentRatio = recent.deltaKwh / expectedRecent;
+            recentRatioSeen = recentRatio;
             ratio = (1 - exports.INTRADAY_RECENT_WEIGHT) * ratio + exports.INTRADAY_RECENT_WEIGHT * recentRatio;
             recentNote = ` Letzte Stunde ${recent.deltaKwh.toFixed(2).replace(".", ",")} kWh gegen erwartet ${expectedRecent.toFixed(2).replace(".", ",")} kWh.`;
         }
     }
     const weight = Math.min(1, expected / exports.INTRADAY_FULL_WEIGHT_KWH);
     const raw = 1 + weight * (ratio - 1);
-    const factor = Math.max(exports.INTRADAY_MIN_FACTOR, Math.min(exports.INTRADAY_MAX_FACTOR, raw));
+    const confirmedHigh = weight >= 1 && recentRatioSeen !== null && recentRatioSeen >= exports.INTRADAY_MAX_FACTOR && actualTodayKwh / expected >= exports.INTRADAY_MAX_FACTOR;
+    const maxFactor = confirmedHigh ? exports.INTRADAY_MAX_FACTOR_CONFIRMED : exports.INTRADAY_MAX_FACTOR;
+    const factor = Math.max(exports.INTRADAY_MIN_FACTOR, Math.min(maxFactor, raw));
     const rounded = Math.round(factor * 1000) / 1000;
     const active = Math.abs(rounded - 1) >= exports.INTRADAY_DEAD_BAND;
     return {

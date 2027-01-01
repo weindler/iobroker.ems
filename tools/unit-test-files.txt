@@ -646,6 +646,7 @@ build/backup/admin_manage.test.js
 build/statistics/statistics.test.js
 build/backup/admin_manage.test.js
 build/statistics/energy.test.js
+build/statistics/savings_overview.test.js
 build/backup/admin_manage.test.js
 build/statistics/reconcile.test.js
 build/backup/admin_manage.test.js

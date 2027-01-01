@@ -37,3 +37,11 @@ it('external vehicle control never advertises a competing EMS window',()=>{
   assert.match(elements.get('ems-wallbox-page').innerHTML,/keinen konkurrierenden Ladeplan/);
   assert.match(elements.get('ems-wallbox-page').innerHTML,/Aktuell keine aktive Ladung/);
 });
+it('Gesamtersparnis-Karte zeigt Ersparnis und Hochrechnung',()=>{
+  const {qa,elements}=display({'statistics.period_id':'this_year','statistics.home.period_json':{period:'this_year',periodLabelDe:'Dieses Jahr',savingsOverview:{daysTotal:60,daysMeasured:60,complete:true,houseKwhNoEv:800,electricityWithoutEur:250,fuelWithoutEur:180,withoutEur:430,paidEur:120,savingEur:310,yearProjectionEur:1886,noteDe:'Test'}}});
+  qa.renderStatistics();
+  const html=elements.get('ems-stats-grid').innerHTML;
+  assert.match(html,/Gesamtersparnis/);
+  assert.match(html,/310,00 €/);
+  assert.match(html,/1886,00 €/);
+});

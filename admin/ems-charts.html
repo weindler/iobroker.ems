@@ -4608,6 +4608,17 @@ function mergeMobFlat(scope,json){
 	var lb=txt(g(p+"label_de"),""); if(lb&&lb!=="—")o.periodLabelDe=lb;
 	return o;
 }
+function savingsOverviewCard(ov,scopeLabel){
+	if(!ov||typeof ov!=="object")return "";
+	var rows=[
+		["Strom ohne PV und Speicher (Festtarif, Haus "+(num(ov.houseKwhNoEv)===null?"—":String(ov.houseKwhNoEv).replace(".",",")+" kWh")+")",fmtEur(ov.electricityWithoutEur)],
+		["Sprit für dieselben km (Verbrenner)",fmtEur(ov.fuelWithoutEur)],
+		["Ohne Anlage zusammen",fmtEur(ov.withoutEur)],
+		["Tatsächlich bezahlt (Tibber − Einspeisung − Grid Rewards + Schnelllader)",fmtEur(ov.paidEur)]
+	];
+	if(num(ov.yearProjectionEur)!==null)rows.push(["Hochrechnung aufs Jahr (grob)",fmtEur(ov.yearProjectionEur)]);
+	return statsCard("Gesamtersparnis · "+scopeLabel,savingsHero(ov.savingEur),rows,txt(ov.noteDe,""));
+}
 function renderStatistics(){
 	var grid=document.getElementById("ems-stats-grid");
 	var reasonEl=document.getElementById("ems-stats-reason");
@@ -4687,6 +4698,7 @@ function renderStatistics(){
 	var statsHtml='<div class="ems-stat-meta">'+esc(scopeLabel+' · '+(shownEnergy.fromKey||'Heute')+' bis '+(shownEnergy.toKey||'Heute')+' · Datenstand '+fmtDateTimeOrDash(g('statistics.last_run_at')))+' · Laufende Tage bleiben vorläufig.</div>'
 		+(todaySelected?statsCard("Haus heute · Tibber vs. Festtarif",hT,homeStatsRows(homeT),homeTodayNote):statsCard(periodCardTitle("Haus",homeP,"Zeitraum")+" · Tibber vs. Festtarif",hP,homeStatsRows(homeP),homePeriodNote))
 		+(todaySelected?statsCard("Mobilität heute · vs. Verbrenner",mT,mobStatsRows(mobT),txt(mobT.reasonDe,"")):statsCard(periodCardTitle("Mobilität",mobP,"Zeitraum")+" · vs. Verbrenner",mP,mobStatsRows(mobP),txt(mobP.reasonDe,"")))
+		+savingsOverviewCard(todaySelected?homeT.savingsOverview:homeP.savingsOverview,scopeLabel)
 		+((periodId==="this_year"||periodId==="last_year"||periodId==="this_quarter"||periodId==="last_quarter"||/^year_\d{4}$/.test(periodId))?monthlyOverviewCard(monthRows,scopeLabel):(chargeRuns.length||!olderChargeDays.length?measuredChargesCard(chargeRuns,scopeLabel,shownEnergy):"")+historicDailyChargesCard(olderChargeDays,scopeLabel))
 		+energyCards
 		+smartMeterCard(shownEnergy,scopeLabel,(todaySelected?homeT:homeP).meterComparison)

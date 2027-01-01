@@ -5,6 +5,7 @@ exports.tickStatistics = tickStatistics;
 exports.__resetStatisticsForTest = __resetStatisticsForTest;
 exports.isStatisticsRelatedState = isStatisticsRelatedState;
 exports.handleStatisticsStateChange = handleStatisticsStateChange;
+const savings_overview_1 = require("./savings_overview");
 const state_util_1 = require("../ems_light/state_util");
 const report_1 = require("./report");
 const config_1 = require("./config");
@@ -1020,6 +1021,24 @@ async function tickStatisticsSerialized(host, now) {
         }
         mobPeriodSum.monthlyBreakdown = rows;
     }
+    const overviewFor = (home, mob, energy, daysTotal, daysMeasured, running) => (0, savings_overview_1.buildSavingsOverview)({
+        daysTotal,
+        daysMeasured,
+        coveragePct: energy?.coveragePct ?? null,
+        houseConsumptionKwh: energy?.houseConsumptionKwh ?? null,
+        evHomeChargedKwh: mob.homeChargedKwh ?? null,
+        compareTariffCtPerKwh: cfg.compareTariffCtPerKwh,
+        fixedTariffCostEur: home.fixedTariffCostEur,
+        fixedTariffImportKwh: home.comparisonGridImportKwh ?? home.gridImportKwh,
+        dynamicCostEur: home.dynamicCostEur,
+        feedInCreditEur: home.feedInCreditEur ?? null,
+        gridRewardsCreditEur: home.gridRewardsCreditEur,
+        publicInvoicedEur: mob.publicInvoicedEur ?? null,
+        iceCostEur: mob.iceCostEur,
+        running,
+    });
+    const overviewToday = overviewFor(homeTodaySum, mobTodaySum, day.energy, 1, day.energy ? 1 : 0, true);
+    const overviewPeriod = overviewFor(homePeriodSum, mobPeriodSum, energyPeriod, energyPeriod.daysTotal ?? 0, energyPeriod.daysWithTelemetry ?? 0, (periodMeta.toKey ?? "") >= dateKey);
     const safeCfg = {
         enabled: cfg.enabled,
         compareTariffCtPerKwh: cfg.compareTariffCtPerKwh,
@@ -1038,9 +1057,9 @@ async function tickStatisticsSerialized(host, now) {
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.lastRunAt, now.toISOString());
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.configJson, JSON.stringify(safeCfg));
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.periodOptionsJson, JSON.stringify(periodOptions));
-    await setIfChanged(host, ensure_states_2.STATISTICS_STATES.homeTodayJson, JSON.stringify({ ...homeTodaySum, meterComparison: (0, observations_1.meterComparison)(persist, dateKey, dateKey, "today") }));
+    await setIfChanged(host, ensure_states_2.STATISTICS_STATES.homeTodayJson, JSON.stringify({ ...homeTodaySum, savingsOverview: overviewToday, meterComparison: (0, observations_1.meterComparison)(persist, dateKey, dateKey, "today") }));
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.homeMonthJson, JSON.stringify(homeMonthSum));
-    await setIfChanged(host, ensure_states_2.STATISTICS_STATES.homePeriodJson, JSON.stringify({ ...homePeriodSum, meterComparison: (0, observations_1.meterComparison)(persist, periodMeta.fromKey, periodMeta.toKey, periodId) }));
+    await setIfChanged(host, ensure_states_2.STATISTICS_STATES.homePeriodJson, JSON.stringify({ ...homePeriodSum, savingsOverview: overviewPeriod, meterComparison: (0, observations_1.meterComparison)(persist, periodMeta.fromKey, periodMeta.toKey, periodId) }));
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.mobilityTodayJson, JSON.stringify(mobTodaySum));
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.mobilityMonthJson, JSON.stringify(mobMonthSum));
     await setIfChanged(host, ensure_states_2.STATISTICS_STATES.mobilityPeriodJson, JSON.stringify(mobPeriodSum));

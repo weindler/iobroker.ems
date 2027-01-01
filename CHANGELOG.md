@@ -8,6 +8,10 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/). Versionierun
 
 ## [Unreleased]
 
+- Statistik: neue Karte „Gesamtersparnis“ für jeden Zeitraum (Tag, Monat, Jahr …). Sie zeigt, was Strom (ganzer Hausverbrauch zum Festtarif) und Sprit (Verbrenner für dieselben km) ohne PV, Speicher und E-Auto gekostet hätten, und was tatsächlich bezahlt wurde (Tibber − Einspeisung − Grid Rewards + Schnelllader). Die Differenz ist die Ersparnis.
+- Statistik: ab 28 Tagen zusätzlich eine grobe Hochrechnung aufs Jahr.
+- Statistik: Fehlen Verbrauchsmessungen im Zeitraum, zeigt die Karte keine Summe, weil sie sonst zu niedrig wäre. Sie nennt die gemessenen Tage.
+
 - PV-Vorhersage: Der gelernte Fehler nimmt jetzt bis zu 90 Tage, ältere Tage zählen weniger (Halbwertszeit 30 Tage). Er folgt so der Jahreszeit, aber nicht einzelnen Tagen. Ein Ausreißertag verschiebt kaum etwas.
 - PV-Vorhersage: Solcast und Bright Sky werden ab 7 verglichenen Tagen gemischt, gewichtet nach ihrem Fehler. Das ersetzt das harte Absenken auf die niedrigere Quelle (Fall 1.1.: 6,2 kWh vorhergesagt, 13 kWh gekommen).
 - PV-Vorhersage: Liegt die Messung am Tag klar und dauerhaft über der Vorhersage, darf die Nachkorrektur bis Faktor 2 gehen (bisher 1,25).

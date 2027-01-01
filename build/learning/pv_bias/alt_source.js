@@ -180,5 +180,5 @@ function pvSourceLabel(stateId, fallback) {
 function pvBlendStatusDe(args) {
     const f = (v) => (v === null ? "—" : v.toFixed(1).replace(".", ","));
     const wa = Math.round(args.weightAlt * 100);
-    return `PV-Vorhersage heute ${f(args.todayKwh)} kWh, morgen ${f(args.tomorrowKwh)} kWh — ${args.mainLabel} ${100 - wa} % und ${args.altLabel} ${wa} % gemischt, nach ihrem Fehler der letzten ${args.pairedDays} Tage.`;
+    return `Wetterdienste gemischt (${args.mainLabel} ${100 - wa} %, ${args.altLabel} ${wa} %, nach ihrem Fehler der letzten ${args.pairedDays} Tage): heute ${f(args.todayKwh)} kWh, morgen ${f(args.tomorrowKwh)} kWh. Tagsüber wird „heute“ mit der Messung nachkorrigiert.`;
 }
